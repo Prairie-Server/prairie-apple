@@ -479,6 +479,9 @@ targets:
       - path: iosApp/Shared/CatalogPathSegment.swift
       - path: iosApp/Shared/AccountSessionPersistence.swift
       - path: iosApp/Downloads/DownloadModels.swift
+      # DownloadModels.datedGameName uses EpisodeCardCaption (Foundation-only; needs MediaTextFormatting).
+      - path: iosApp/Components/EpisodeCardCaption.swift
+      - path: iosApp/Components/MediaTextFormatting.swift
       - path: iosApp/Screens/Profiles/ProfileTransitionError.swift
       - path: iosApp/Navigation/SeriesDetailContext.swift
       # Foundation-only value types the v2 catalog/AI suites assert against.
