@@ -606,6 +606,8 @@ struct SectionCollectionCard: Codable, Hashable, Identifiable {
     /// The collection's page, opened as the Collections tab opens a server
     /// collection, keeping the library page's Movies or Shows filter, and as
     /// the personal collections list opens one of its own.
+    // Route lives in Navigation, outside the PrairieNetworkingHost sources.
+    #if !PRAIRIE_NETWORKING_HOST
     func route(mediaScope: LibraryVideoScope? = nil) -> Route {
         switch source {
         case .library(let libraryId):
@@ -614,6 +616,7 @@ struct SectionCollectionCard: Codable, Hashable, Identifiable {
             .collectionDetail(collectionId: id, title: title)
         }
     }
+    #endif
 }
 
 /// Decodes one element of a list, keeping nil for an element that fails, so
