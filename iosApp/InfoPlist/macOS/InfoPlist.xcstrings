@@ -11,6 +11,18 @@
             "value" : "يستخدم Prairie شبكتك المحلية للعثور على خوادم Prairie."
           }
         },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie използва локалната ви мрежа, за да намира сървъри на Prairie."
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie utilitza la xarxa local per trobar servidors de Prairie."
+          }
+        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29,6 +41,12 @@
             "value" : "Prairie verwendet dein lokales Netzwerk, um Prairie-Server zu finden."
           }
         },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Prairie χρησιμοποιεί το τοπικό σας δίκτυο για να βρίσκει διακομιστές Prairie."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39,6 +57,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie usa tu red local para encontrar servidores de Prairie."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie kasutab teie kohtvõrku, et leida Prairie servereid."
           }
         },
         "fi" : {
@@ -53,10 +77,34 @@
             "value" : "Prairie utilise votre réseau local pour trouver des serveurs Prairie."
           }
         },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הרשת המקומית שלך משמשת את Prairie כדי למצוא שרתי Prairie."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie सर्वर ढूँढने के लिए Prairie आपके लोकल नेटवर्क का इस्तेमाल करता है।"
+          }
+        },
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie upotrebljava vašu lokalnu mrežu za pronalaženje poslužitelja Prairie."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Prairie a helyi hálózatot használja a Prairie szerverek megkereséséhez."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie menggunakan jaringan lokal Anda untuk menemukan server Prairie."
           }
         },
         "it" : {
@@ -75,6 +123,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie는 로컬 네트워크를 사용해 Prairie 서버를 찾아요."
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Prairie“ naudoja jūsų vietinį tinklą, kad rastų „Prairie“ serverius."
+          }
+        },
+        "lv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie izmanto jūsu lokālo tīklu, lai atrastu Prairie serverus."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie menggunakan rangkaian setempat anda untuk mencari pelayan Prairie."
           }
         },
         "nb" : {
@@ -101,16 +167,46 @@
             "value" : "O Prairie usa sua rede local para encontrar servidores Prairie."
           }
         },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Prairie usa a sua rede local para encontrar servidores Prairie."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie folosește rețeaua locală pentru a găsi servere Prairie."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie использует локальную сеть, чтобы находить серверы Prairie."
           }
         },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie používa vašu lokálnu sieť na vyhľadávanie serverov Prairie."
+          }
+        },
+        "sl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie uporablja vaše lokalno omrežje za iskanje strežnikov Prairie."
+          }
+        },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie använder ditt lokala nätverk för att hitta Prairie-servrar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie ใช้เครือข่ายภายในเพื่อค้นหาเซิร์ฟเวอร์ Prairie"
           }
         },
         "tr" : {
@@ -123,6 +219,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie використовує вашу локальну мережу, щоб знаходити сервери Prairie."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie dùng mạng cục bộ của bạn để tìm máy chủ Prairie."
           }
         },
         "zh-Hans" : {

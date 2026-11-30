@@ -11,6 +11,18 @@
             "value" : "يستخدم Prairie شبكتك المحلية للعثور على خوادم Prairie، ولإعداد Prairie على Apple TV والتحكم فيه."
           }
         },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie използва локалната ви мрежа, за да намира сървъри на Prairie и да настройва и управлява Prairie на вашия Apple TV."
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie utilitza la xarxa local per trobar servidors de Prairie i per configurar i controlar Prairie a l’Apple TV."
+          }
+        },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29,6 +41,12 @@
             "value" : "Prairie verwendet dein lokales Netzwerk, um Prairie-Server zu finden und um Prairie auf deinem Apple TV einzurichten und zu steuern."
           }
         },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Prairie χρησιμοποιεί το τοπικό σας δίκτυο για να βρίσκει διακομιστές Prairie και για να ρυθμίζει και να ελέγχει το Prairie στο Apple TV σας."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39,6 +57,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie usa tu red local para encontrar servidores de Prairie y para configurar y controlar Prairie en tu Apple TV."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie kasutab teie kohtvõrku, et leida Prairie servereid ning seadistada ja juhtida Prairiet teie Apple TV-s."
           }
         },
         "fi" : {
@@ -53,10 +77,34 @@
             "value" : "Prairie utilise votre réseau local pour trouver des serveurs Prairie, et pour configurer et contrôler Prairie sur votre Apple TV."
           }
         },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הרשת המקומית שלך משמשת את Prairie כדי למצוא שרתי Prairie, וכדי להגדיר את Prairie ב-Apple TV ולשלוט בו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie सर्वर ढूँढने के लिए और आपके Apple TV पर Prairie को सेट अप और कंट्रोल करने के लिए Prairie आपके लोकल नेटवर्क का इस्तेमाल करता है।"
+          }
+        },
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie upotrebljava vašu lokalnu mrežu za pronalaženje poslužitelja Prairie te za postavljanje i upravljanje aplikacijom Prairie na vašem Apple TV-u."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Prairie a helyi hálózatot használja a Prairie szerverek megkereséséhez, valamint az Apple TV-n futó Prairie beállításához és vezérléséhez."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie menggunakan jaringan lokal Anda untuk menemukan server Prairie, serta untuk menyiapkan dan mengontrol Prairie di Apple TV Anda."
           }
         },
         "it" : {
@@ -75,6 +123,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie는 로컬 네트워크를 사용해 Prairie 서버를 찾고, Apple TV에서 Prairie를 설정하고 제어해요."
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Prairie“ naudoja jūsų vietinį tinklą, kad rastų „Prairie“ serverius, taip pat kad nustatytų ir valdytų „Prairie“ jūsų „Apple TV“ įrenginyje."
+          }
+        },
+        "lv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie izmanto jūsu lokālo tīklu, lai atrastu Prairie serverus, kā arī lai iestatītu un vadītu Prairie jūsu Apple TV ierīcē."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie menggunakan rangkaian setempat anda untuk mencari pelayan Prairie, serta untuk menyediakan dan mengawal Prairie pada Apple TV anda."
           }
         },
         "nb" : {
@@ -101,16 +167,46 @@
             "value" : "O Prairie usa sua rede local para encontrar servidores Prairie e para configurar e controlar o Prairie na sua Apple TV."
           }
         },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Prairie usa a sua rede local para encontrar servidores Prairie e para configurar e controlar o Prairie na sua Apple TV."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie folosește rețeaua locală pentru a găsi servere Prairie și pentru a configura și controla Prairie pe Apple TV."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie использует локальную сеть, чтобы находить серверы Prairie, а также настраивать Prairie на вашем Apple TV и управлять им."
           }
         },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie používa vašu lokálnu sieť na vyhľadávanie serverov Prairie a na nastavenie a ovládanie aplikácie Prairie na vašom Apple TV."
+          }
+        },
+        "sl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie uporablja vaše lokalno omrežje za iskanje strežnikov Prairie ter za nastavitev in upravljanje aplikacije Prairie v napravi Apple TV."
+          }
+        },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie använder ditt lokala nätverk för att hitta Prairie-servrar och för att konfigurera och styra Prairie på din Apple TV."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie ใช้เครือข่ายภายในเพื่อค้นหาเซิร์ฟเวอร์ Prairie และเพื่อตั้งค่าและควบคุม Prairie บน Apple TV"
           }
         },
         "tr" : {
@@ -123,6 +219,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prairie використовує вашу локальну мережу, щоб знаходити сервери Prairie, а також налаштовувати Prairie на Apple TV і керувати ним."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prairie dùng mạng cục bộ của bạn để tìm máy chủ Prairie, cũng như để thiết lập và điều khiển Prairie trên Apple TV."
           }
         },
         "zh-Hans" : {

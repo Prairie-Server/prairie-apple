@@ -293,7 +293,6 @@ struct ForYouDockedView: View {
                         )
                     }
                 }
-                .padding(.top, PrairieTheme.smallPadding)
                 .padding(.bottom, PrairieTheme.largePadding)
             }
             .reportsPageChromeScroll()

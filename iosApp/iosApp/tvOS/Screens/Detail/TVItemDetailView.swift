@@ -189,6 +189,10 @@ struct TVItemDetailView: View {
             guard hasStartedDetailLoad, isPageVisible, let playback = takePlaybackReturn() else { return }
             Task { await applySeriesPlaybackReturn(playback) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .collectionItemsDidChange)) { _ in
+            guard hasStartedDetailLoad else { return }
+            viewModel.reloadItemCollections()
+        }
     }
 
     // Selection state lives on the cached view model so a pushed player route
@@ -317,6 +321,7 @@ struct TVItemDetailView: View {
                 inWatchlist: viewModel.inWatchlist,
                 isSeriesWatched: viewModel.isWatched,
                 isSeasonWatched: viewModel.selectedSeason?.userData?.played ?? false,
+                itemCollections: viewModel.itemCollections,
                 seasons: viewModel.seasons,
                 selectedSeason: viewModel.selectedSeason,
                 episodes: viewModel.episodes,
@@ -343,17 +348,6 @@ struct TVItemDetailView: View {
                 nextUpSubtitleOverrideCleared: didClearNextUpSubtitleOverride,
                 trailerEntries: trailerEntries(for: detail),
                 onSelectTrailer: playTrailer,
-                supportsTrailerFetch: viewModel.supportsTrailerFetch && allowRemoteTrailers,
-                onFindTrailers: {
-                    // Without the YouTube app the rail hides remote cards, so
-                    // new remote videos must not be reported as a find.
-                    viewModel.startTrailerFetch(
-                        remoteVideosDisplayable: allowRemoteTrailers
-                    )
-                },
-                trailerFetchStatus: viewModel.trailerFetch.statusMessage,
-                isFetchingTrailers: viewModel.trailerFetch.isFetching,
-                onTrailerStatusShown: { viewModel.trailerFetch.acknowledge() },
                 onSelectSeason: { season in
                     activeSeriesEpisodeContentId = nil
                     await viewModel.selectSeason(season)
@@ -458,9 +452,9 @@ struct TVItemDetailView: View {
                 },
                 onToggleFavorite: { Task { await viewModel.toggleFavorite() } },
                 onToggleWatchlist: { Task { await viewModel.toggleWatchlist() } },
-                onSetRating: { rating in Task { await viewModel.setUserRating(rating) } },
-                onToggleSeriesWatched: { Task { await viewModel.toggleWatched() } },
-                onToggleSeasonWatched: { Task { await viewModel.toggleSelectedSeasonWatched() } },
+                onToggleSeriesWatched: { await viewModel.toggleWatched() },
+                isNotInterested: viewModel.isNotInterested,
+                onToggleNotInterested: { Task { await viewModel.toggleNotInterested() } },
                 onPersonTap: { personId in
                     if !personId.isEmpty {
                         router.navigate(to: .personDetail(personId: personId))
@@ -471,7 +465,10 @@ struct TVItemDetailView: View {
                 },
                 synopsisStatus: viewModel.descriptionTranslationStatus,
                 isTranslatingEpisodes: viewModel.isTranslatingSeasonEpisodes,
-                onTranslateDescription: translateDescriptionAction
+                onTranslateDescription: translateDescriptionAction,
+                userRating: viewModel.userRating,
+                canRate: viewModel.canRate,
+                onSetRating: { score in Task { await viewModel.setRating(score) } }
             )
             .task(id: activeSeriesEpisodeContentId) {
                 guard let id = activeSeriesEpisodeContentId else { return }
@@ -494,6 +491,7 @@ struct TVItemDetailView: View {
                 inWatchlist: viewModel.inWatchlist,
                 isWatched: viewModel.isWatched,
                 boxSet: viewModel.boxSet,
+                itemCollections: viewModel.itemCollections,
                 selectedVersionFileId: preferredVersionFileId,
                 selectedEditionId: preferredEditionId,
                 selectedAudioTrackIndex: preferredAudioTrackIndex,
@@ -501,17 +499,6 @@ struct TVItemDetailView: View {
                 subtitleOverrideCleared: didClearSubtitleOverride,
                 trailerEntries: trailerEntries(for: detail),
                 onSelectTrailer: playTrailer,
-                supportsTrailerFetch: viewModel.supportsTrailerFetch && allowRemoteTrailers,
-                onFindTrailers: {
-                    // Without the YouTube app the rail hides remote cards, so
-                    // new remote videos must not be reported as a find.
-                    viewModel.startTrailerFetch(
-                        remoteVideosDisplayable: allowRemoteTrailers
-                    )
-                },
-                trailerFetchStatus: viewModel.trailerFetch.statusMessage,
-                isFetchingTrailers: viewModel.trailerFetch.isFetching,
-                onTrailerStatusShown: { viewModel.trailerFetch.acknowledge() },
                 onPlay: { startFromBeginning in
                     // Version and track picks are read at the press, not
                     // after the watch-state read.
@@ -580,8 +567,9 @@ struct TVItemDetailView: View {
                 },
                 onToggleFavorite: { Task { await viewModel.toggleFavorite() } },
                 onToggleWatchlist: { Task { await viewModel.toggleWatchlist() } },
-                onSetRating: { rating in Task { await viewModel.setUserRating(rating) } },
                 onToggleWatched: { Task { await viewModel.toggleWatched() } },
+                isNotInterested: viewModel.isNotInterested,
+                onToggleNotInterested: { Task { await viewModel.toggleNotInterested() } },
                 onPersonTap: { personId in
                     if !personId.isEmpty {
                         router.navigate(to: .personDetail(personId: personId))
@@ -591,7 +579,10 @@ struct TVItemDetailView: View {
                     router.openRelatedTitle(contentId: id)
                 },
                 synopsisStatus: viewModel.descriptionTranslationStatus,
-                onTranslateDescription: translateDescriptionAction
+                onTranslateDescription: translateDescriptionAction,
+                userRating: viewModel.userRating,
+                canRate: viewModel.canRate,
+                onSetRating: { score in Task { await viewModel.setRating(score) } }
             )
         }
     }
@@ -1266,6 +1257,7 @@ struct TVItemDetailView: View {
             episodeNumber: item.episodeNumber,
             episodeCount: item.episodeCount,
             airDate: item.airDate,
+            episodeLabels: item.episodeLabels,
             isSpecials: item.isSpecials,
             userData: item.userData,
             versions: watchDetail.versions,

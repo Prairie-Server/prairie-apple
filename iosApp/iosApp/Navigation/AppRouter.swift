@@ -3,6 +3,9 @@ import SwiftUI
 extension EnvironmentValues {
     /// Set only by library browse surfaces; detail destinations carry a copy in their route.
     @Entry var browseLibraryId: Int? = nil
+    /// The Movies or Shows filter of the library page around a row, set
+    /// with `browseLibraryId`. A collection the row opens keeps it.
+    @Entry var browseMediaScope: LibraryVideoScope? = nil
     /// False where picking a title must not start solo playback (the Watch
     /// Party picker). Cards keep Select but drop their Play/Pause action.
     @Entry var allowsDirectPlayback = true
@@ -377,6 +380,9 @@ final class AppRouter {
     /// Set by the open detail while its TV remote or a TV picker is up.
     /// They live in the detail's own state, which a refit would discard.
     var itemDetailShowsControl = false
+    /// Active detail-owned sheets (such as Add to Collection) that must finish
+    /// dismissing before `refitItemDetail()` reconstructs the presentation.
+    var itemDetailDeferredRefitCount = 0
     /// The season and episode chosen on the open detail's series page, so a
     /// refit reopens it there rather than where it first opened.
     @ObservationIgnored private var itemDetailSeriesSelection: SeriesDetailContext?
@@ -405,7 +411,10 @@ final class AppRouter {
     /// remote, or a TV picker is up over the detail, since the move would
     /// close it; each calls this again once it has dismissed.
     func refitItemDetail() {
-        guard presentedPlayer == nil, !itemDetailShowsControl, var presentation = presentedItemDetail,
+        guard presentedPlayer == nil,
+              !itemDetailShowsControl,
+              itemDetailDeferredRefitCount == 0,
+              var presentation = presentedItemDetail,
               presentation.fillsWindow != fillsWindow(presentation)
         else { return }
         if let selection = itemDetailSeriesSelection {
@@ -939,9 +948,9 @@ final class AppRouter {
         // Person pages reached from Cast & Crew belong to the detail card's
         // navigation stack. Keeping them inside the sheet means Back returns to
         // the title the user opened instead of revealing an unrelated route that
-        // was pushed behind the still-presented card.
-        if presentedItemDetail != nil,
-           case .personDetail = route {
+        // was pushed behind the still-presented card. A collection opened
+        // from a title's collections row stays in the card the same way.
+        if presentedItemDetail != nil, route.opensInsideItemDetail {
             appendToItemDetail(route)
             return
         }
@@ -1160,7 +1169,7 @@ final class AppRouter {
         accountSignIn = nil
         sessionReturnPoint = nil
         recordScreenBreadcrumb(target: "login", action: "reset")
-        path = NavigationPath()
+        clearStack(before: .needsLogin)
         setAuthState(.needsLogin, reason: "resetToLogin")
     }
 
@@ -1181,7 +1190,7 @@ final class AppRouter {
         }
         loginNotice = nil
         recordScreenBreadcrumb(target: "profileSelection", action: "reset")
-        path = NavigationPath()
+        clearStack(before: .needsProfile)
         choosesAccountFirst = choosingAccountFirst
         setAuthState(.needsProfile, reason: "showProfileSelection")
     }
@@ -1191,7 +1200,7 @@ final class AppRouter {
     func showPasswordChange() {
         loginNotice = nil
         recordScreenBreadcrumb(target: "passwordChange", action: "reset")
-        path = NavigationPath()
+        clearStack(before: .needsPasswordChange)
         setAuthState(.needsPasswordChange, reason: "showPasswordChange")
         passwordChangeAccount = signedInAccount()
     }
@@ -1306,7 +1315,7 @@ final class AppRouter {
         AccountDirectory.shared.reload()
         let returnPoint = sessionReturnPoint
         sessionReturnPoint = nil
-        path = NavigationPath()
+        clearStack(before: .authenticated)
         setAuthState(.authenticated, reason: "resetToHome")
         guard let returnPoint, returnPoint.restores(for: authenticatedOwner) else { return }
         recordScreenBreadcrumb(target: "previous", action: "restoreAfterSessionExpired")
@@ -1325,7 +1334,7 @@ final class AppRouter {
         accountSignIn = nil
         sessionReturnPoint = nil
         recordScreenBreadcrumb(target: "serverSetup", action: "reset")
-        path = NavigationPath()
+        clearStack(before: .needsServerSetup)
         skipsSingleProfilePicker = false
         setAuthState(.needsServerSetup, reason: "resetToServerSetup")
     }
@@ -1339,7 +1348,7 @@ final class AppRouter {
         PlayerIdentityBoundary.endEngagedVideoPictureInPicture()
         presentedPlayer = nil
         dismissItemDetail()
-        path = NavigationPath()
+        clearStack(before: state)
         setAuthState(state, reason: "serverResolution")
     }
 
@@ -1533,6 +1542,21 @@ final class AppRouter {
         #endif
     }
 
+    /// Empties the navigation stack ahead of a move to `state`. When the
+    /// state changes, the whole stack crossfades out, so popping it with
+    /// animation shows nothing, and on Apple TV a pop still running in a stack
+    /// that is being removed leaves the next screen refusing programmatic
+    /// focus: Add server from Change Account opened server setup with nothing
+    /// focused. Within the same state the pop animates as usual.
+    private func clearStack(before state: AuthState) {
+        guard !path.isEmpty else { return }
+        if state == authState {
+            path = NavigationPath()
+        } else {
+            withoutStackCrossfade { path = NavigationPath() }
+        }
+    }
+
     /// Records why the next `authState` assignment happens.
     func setAuthState(_ state: AuthState, reason: String) {
         pendingAuthStateReason = reason
@@ -1707,6 +1731,18 @@ private struct DetailZoomSource: ViewModifier {
             content.matchedTransitionSource(id: id, in: namespace)
         } else {
             content
+        }
+    }
+}
+#endif
+
+#if os(iOS)
+private extension Route {
+    /// Pages pushed inside an open detail card rather than behind it.
+    var opensInsideItemDetail: Bool {
+        switch self {
+        case .personDetail, .libraryCollection, .collectionDetail: true
+        default: false
         }
     }
 }

@@ -2836,7 +2836,7 @@ struct MainTabView: View {
             }
             #if os(iOS)
             .environment(\.statusColumn, statusColumn)
-            .prairieTabBarMinimizeOnScroll(isEnabled: !pageDockHost.pageIsTooShortToMinimize)
+            .prairieTabBarMinimizeOnScroll(isEnabled: pageDockHost.tabBarMinimizesOnScroll)
             .modifier(NowPlayingShelfAttachment(showsCard: statusColumn != nil))
             // Outside the attachment, so the slot and every tab read it.
             .environment(pageDockHost)
@@ -3303,8 +3303,8 @@ struct MainTabView: View {
             HistoryView()
         case .collections:
             CollectionsView()
-        case .collectionDetail(let id):
-            CollectionDetailView(collectionId: id)
+        case .collectionDetail(let id, let title):
+            CollectionDetailView(collectionId: id, title: title)
         case .watchParty:
             #if os(iOS)
             WatchPartyHubView(session: .shared)
@@ -3537,6 +3537,16 @@ private struct ItemDetailSheet: View {
             RequestDetailView(mediaType: mediaType, tmdbId: tmdbId)
         case .sectionCatalog(let target):
             SectionCatalogView(target: target)
+        case .libraryCollection(let libraryId, let collectionId, let title, let kind, let mediaScope):
+            LibraryCollectionDetailView(
+                libraryId: libraryId,
+                collectionId: collectionId,
+                title: title,
+                kind: kind,
+                mediaScope: mediaScope
+            )
+        case .collectionDetail(let id, let title):
+            CollectionDetailView(collectionId: id, title: title)
         default:
             EmptyView()
         }

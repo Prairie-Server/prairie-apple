@@ -54,6 +54,15 @@ actionable item can be a real focus target.
   outside its scroll view's bounds, so a row that pins the focused card to its
   leading edge must extend the scroll view one card past the visible edge
   (and mask the overflow) or the previous card is unreachable.
+- A vertical feed in a lazy stack, like `TVSkylineSectionFeed`, can't keep
+  the rows above loaded through a quick run of Up presses: loading follows the
+  scroll animation, which falls behind presses about 230 ms apart. An Up from
+  a row below the first can then reach the top bar. As an exception to the
+  rule against moving focus after a native move, the page publishes
+  `TVPageFocusBelowFirstRowKey`, and the shell hands such an arrival back to
+  the page's first row. A non-lazy stack keeps the rows above loaded too, but
+  every scroll frame then updates every row, which made navigation noticeably
+  slower on older Apple TVs.
 
 Good local examples:
 
@@ -131,6 +140,21 @@ they are inert by nature, so it is easy to ship one that is the whole content
 of a page. Apply `tvPageFocusOwner` to any placeholder that can be a page's
 entire content. It makes the placeholder a real focus target, routes Up back to
 the top menu, and seeds itself from the shell's content hand-down token.
+
+Signed-out screens (setup, sign-in, the pairing panels) seed their first
+focus with `marqueeTVSeedFocus`, because `defaultFocus` alone leaves a newly
+shown screen with nothing focused. The seed waits for the startup splash to
+lift and keeps asking for about two seconds while the previous screen lets go.
+A screen still learning its default passes `isProvisional`, and focus placed
+then follows the settled default unless the person has moved it: sign-in
+adds "Continue as …" once discovery answers, which can take seconds on a first
+connection.
+
+Do not animate a navigation pop inside a stack that an auth-state change is
+removing. A pop still running when the stack goes leaves the next screen
+refusing every programmatic focus request until the person presses the remote.
+`AppRouter.clearStack(before:)` empties the path without animation when the
+state changes.
 
 `TVFocusWatchdogModifier` is the backstop, not the fix. Its first repair re-arms
 page content, which cannot land on a page with no focus target, so a repeated

@@ -12,6 +12,8 @@ struct SeriesDetailContent<BelowOverview: View>: View {
     let isFavorite: Bool
     let inWatchlist: Bool
     let isWatched: Bool
+    /// The collections holding the series; nil draws no row.
+    let itemCollections: CatalogItemCollections?
     let seasons: [Season]
     let selectedSeason: Season?
     let episodes: [EpisodeListItem]
@@ -50,9 +52,10 @@ struct SeriesDetailContent<BelowOverview: View>: View {
     let onSelectNextUpSubtitleTrack: (Int?) -> Void
     let onToggleFavorite: () -> Void
     let onToggleWatchlist: () -> Void
-    /// Sets (1-5) or clears (nil) the viewer's star rating.
-    var onSetRating: (Int?) -> Void = { _ in }
     let onToggleWatched: () -> Void
+    /// Nil hides Not interested: the server predates it.
+    var isNotInterested: Bool? = nil
+    var onToggleNotInterested: (() -> Void)? = nil
     let onSetSeasonWatched: (Season, Bool) async -> PersonalStateOutcome
     let onSetEpisodeWatched: (EpisodeListItem, Bool) async -> PersonalStateOutcome
     let onSetEpisodeFavorite: (String, Bool) async -> PersonalStateOutcome
@@ -80,6 +83,9 @@ struct SeriesDetailContent<BelowOverview: View>: View {
     var isProvisional = false
     /// The artwork the seed drew, kept on screen while `detail`'s loads.
     var seedArtwork: DetailSeedArtwork? = nil
+    /// The viewer's own rating of the whole series, never an episode; nil
+    /// draws no rating control.
+    var ratingSlot: PhoneRatingSlot? = nil
     /// On-view description-translation affordance, built at the detail call
     /// site (which owns the view model) and rendered under the overview.
     @ViewBuilder let belowOverview: () -> BelowOverview
@@ -94,6 +100,10 @@ struct SeriesDetailContent<BelowOverview: View>: View {
         let watchState: LeafItemUserData?
     }
     @State private var pendingResume: PendingResume?
+    @State private var isShowingAddToCollection = false
+    #if os(iOS)
+    @State private var hasDeferredRefitForCollectionSheet = false
+    #endif
     /// The Play tap's in-flight watch-state read. A second tap replaces it.
     @State private var resumeLookupTask: Task<Void, Never>?
     @State private var isUpdatingWatched = false
@@ -157,6 +167,27 @@ struct SeriesDetailContent<BelowOverview: View>: View {
             resumeLookupTask?.cancel()
             resumeLookupTask = nil
             pendingEpisodePlayRequest = nil
+            #if os(iOS)
+            if hasDeferredRefitForCollectionSheet {
+                hasDeferredRefitForCollectionSheet = false
+                router.itemDetailDeferredRefitCount = max(0, router.itemDetailDeferredRefitCount - 1)
+                if !isShowingAddToCollection {
+                    router.refitItemDetail()
+                }
+            }
+            isShowingAddToCollection = false
+            #endif
+        }
+        .sheet(isPresented: $isShowingAddToCollection, onDismiss: {
+            #if os(iOS)
+            if hasDeferredRefitForCollectionSheet {
+                hasDeferredRefitForCollectionSheet = false
+                router.itemDetailDeferredRefitCount = max(0, router.itemDetailDeferredRefitCount - 1)
+            }
+            router.refitItemDetail()
+            #endif
+        }) {
+            IOSAddToCollectionSheet(contentId: detail.seriesId ?? detail.contentId, itemTitle: detail.title)
         }
         .onChange(of: hierarchyError) { _, error in
             if error != nil { pendingEpisodePlayRequest = nil }
@@ -212,6 +243,8 @@ struct SeriesDetailContent<BelowOverview: View>: View {
             pane: pane,
             fallbackArtworkUrl: seedArtwork?.hero,
             fallbackPosterUrl: seedArtwork?.poster,
+            // A card seed's rating is unknown until the detail loads.
+            personalRating: isProvisional ? nil : ratingSlot,
             actions: { actionStack },
             // Match MovieDetailContent exactly through the playback controls:
             // Play/actions, show overview and credits, translation affordance,
@@ -269,10 +302,6 @@ struct SeriesDetailContent<BelowOverview: View>: View {
                     ),
                     action: onToggleWatchlist
                 )
-                PhoneLabeledMenu(icon: UserRatingChoice.icon(detail.userRating),
-                                 label: UserRatingChoice.caption(detail.userRating)) {
-                    UserRatingMenuItems(rating: detail.userRating, onSet: onSetRating)
-                }
                 PhoneLabeledAction(
                     icon: "checkmark.circle",
                     iconActive: "checkmark.circle.fill",
@@ -415,11 +444,23 @@ struct SeriesDetailContent<BelowOverview: View>: View {
             )
         }
         .disabled(isUpdatingWatched)
+        Button {
+            #if os(iOS)
+            if !hasDeferredRefitForCollectionSheet {
+                hasDeferredRefitForCollectionSheet = true
+                router.itemDetailDeferredRefitCount += 1
+            }
+            #endif
+            isShowingAddToCollection = true
+        } label: {
+            Label(.collectionsAddToMenuAction, systemImage: "folder.badge.plus")
+        }
         Divider()
         Button(action: onFindTrailers) {
             Label(.detailMoreFindTrailers, systemImage: "film")
         }
         .disabled(isFindingTrailers)
+        NotInterestedMenuButton(isNotInterested: isNotInterested, action: onToggleNotInterested)
     }
 
     private var canShuffleSeries: Bool {
@@ -538,7 +579,9 @@ struct SeriesDetailContent<BelowOverview: View>: View {
     /// "Resume S2·E5" when the tap offers to resume, else "Play S2·E5". The
     /// confirmation dialog still lets the user restart instead.
     private func playButtonLabel(for episode: EpisodeListItem) -> String {
-        DetailPlayLabel.episode(episode, shown: shownVersion(for: episode), in: nextUpVersions)
+        DetailPlayLabel.episode(
+            episode, episodeLabels: detail.episodeLabels, shown: shownVersion(for: episode), in: nextUpVersions
+        )
     }
 
     /// The file the page shows for `episode`, once its files have loaded.
@@ -607,6 +650,9 @@ struct SeriesDetailContent<BelowOverview: View>: View {
             if let cast = detail.cast, !cast.isEmpty {
                 castSection(cast: cast)
             }
+            if let collections = ItemCollectionsRowContent(itemCollections) {
+                PhoneItemCollectionsRow(content: collections)
+            }
             trailersSection
             // A seed's facts are a partial list; show the detail's whole one.
             if !isProvisional {
@@ -614,7 +660,10 @@ struct SeriesDetailContent<BelowOverview: View>: View {
                     .padding(.horizontal, PrairieTheme.safePadding)
             }
             similarSection
-            PhoneMediaInfoSection(version: mediaInfoVersion, episode: nextUpEpisode, isExpanded: $showsMediaInfo)
+            PhoneMediaInfoSection(
+                version: mediaInfoVersion, episode: nextUpEpisode, episodeLabels: detail.episodeLabels,
+                isExpanded: $showsMediaInfo
+            )
         }
     }
 
@@ -722,6 +771,7 @@ struct SeriesDetailContent<BelowOverview: View>: View {
                                 handlePlayTap(for: episode)
                             },
                             currentContentId: nextUpEpisode?.contentId,
+                            episodeLabels: detail.episodeLabels,
                             selectsCenteredEpisode: true,
                             onSetWatched: setEpisodeWatched,
                             isUpdatingWatched: isUpdatingWatched,
