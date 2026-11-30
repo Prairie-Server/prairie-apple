@@ -26,7 +26,10 @@ concurrency:
 
 jobs:
   unit-tests:
-    runs-on: xcode-27
+    # The thin Networking host needs no Xcode 27 (AetherEngine isn't built here), so default to the
+    # standard macos-26 image: the xcode-27 preview image doesn't pick up jobs for this org.
+    # Set the repo variable UNIT_TESTS_RUNNER (e.g. xcode-27) to run elsewhere.
+    runs-on: ${{ vars.UNIT_TESTS_RUNNER || 'macos-26' }}
     timeout-minutes: 30
 
     steps:
