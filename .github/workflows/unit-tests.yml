@@ -27,9 +27,9 @@ concurrency:
 jobs:
   unit-tests:
     # The thin Networking host needs no Xcode 27 (AetherEngine isn't built here), so default to the
-    # standard macos-26 image: the xcode-27 preview image doesn't pick up jobs for this org.
-    # Set the repo variable UNIT_TESTS_RUNNER (e.g. xcode-27) to run elsewhere.
-    runs-on: ${{ vars.UNIT_TESTS_RUNNER || 'macos-26' }}
+    # standard macOS 26 Intel image: the arm64 pool (xcode-27, macos-26) is short on capacity and
+    # jobs there go unacquired. Set the repo variable UNIT_TESTS_RUNNER (e.g. xcode-27) to switch.
+    runs-on: ${{ vars.UNIT_TESTS_RUNNER || 'macos-26-intel' }}
     timeout-minutes: 30
 
     steps:
@@ -71,7 +71,7 @@ jobs:
           xcodebuild build-for-testing \
             -project Prairie.xcodeproj \
             -scheme PrairieNetworkingCI \
-            -destination 'platform=macOS,arch=arm64' \
+            -destination "platform=macOS,arch=$(uname -m)" \
             -derivedDataPath DerivedData \
             -enableCodeCoverage YES \
             CODE_SIGNING_ALLOWED=NO \
@@ -179,7 +179,7 @@ jobs:
           xcodebuild test-without-building \
             -project Prairie.xcodeproj \
             -scheme PrairieNetworkingCI \
-            -destination 'platform=macOS,arch=arm64' \
+            -destination "platform=macOS,arch=$(uname -m)" \
             -derivedDataPath DerivedData \
             -enableCodeCoverage YES \
             -resultBundlePath TestResults.xcresult \
