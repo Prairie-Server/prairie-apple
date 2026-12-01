@@ -21,6 +21,7 @@ enum APIv2Error: LocalizedError, Sendable {
     /// A conditional resource read answered without a usable strong `ETag`.
     case missingEntityTag
     case incompleteCollection
+    case incompleteHomeLayout
     case invalidCatalogQuery
     case invalidCatalogContinuation
     case invalidPersonalListContinuation
@@ -57,6 +58,8 @@ enum APIv2Error: LocalizedError, Sendable {
             return AppLanguage.string(.errorsAppleV2InvalidCatalogContinuation)
         case .incompleteCollection:
             return AppLanguage.string(.errorsAppleV2IncompleteCollection)
+        case .incompleteHomeLayout:
+            return "The server returned an incomplete section layout."
         case .missingEntityTag:
             return AppLanguage.string(.errorsAppleV2MissingEntityTag)
         case .incompleteRequestList:
@@ -712,16 +715,13 @@ struct APIv2Client: Sendable {
         try await setMembership(method: included ? "PUT" : "DELETE", collection: "watchlist", id: id, auth: auth)
     }
 
-    /// `PUT /api/v2/ratings/{item_id}` with `{"rating": n}` (1-5), or
-    /// `DELETE` when `rating` is nil to clear it.
-    func setUserRating(id: String, rating: Int?, auth: CapturedOrdinaryRequestAuth) async throws {
-        if let rating, !(1...5).contains(rating) { throw APIv2Error.httpStatus(422) }
-        let body = try rating.map { try JSONSerialization.data(withJSONObject: ["rating": $0]) }
-        try await setMembership(method: rating == nil ? "DELETE" : "PUT", collection: "ratings", id: id,
-                                body: body, auth: auth)
+    /// Marks or clears Not interested on a movie or series. The server
+    /// refuses episodes and seasons with 422.
+    func setNotInterested(id: String, included: Bool, auth: CapturedOrdinaryRequestAuth) async throws {
+        try await setMembership(method: included ? "PUT" : "DELETE", collection: "not-interested", id: id, auth: auth)
     }
 
-    private func setMembership(method: String, collection: String, id: String, body: Data? = nil,
+    private func setMembership(method: String, collection: String, id: String,
                                auth: CapturedOrdinaryRequestAuth) async throws {
         try await gate()
         guard let profile = auth.profileId, !profile.isEmpty,
@@ -733,7 +733,7 @@ struct APIv2Client: Sendable {
         let raw = try await tokenStore.withOwnerFence(auth) {
             try await mapErrors {
                 try await http.requestData(method: method, path: "/api/v2/\(collection)/\(try catalogPathSegment(id))",
-                    body: body, requestIdentity: identity, expectedAccount: auth.account, expectedAuth: auth)
+                    requestIdentity: identity, expectedAccount: auth.account, expectedAuth: auth)
             }
         }
         try Task.checkCancellation()

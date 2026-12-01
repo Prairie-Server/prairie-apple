@@ -99,6 +99,9 @@ DEFAULT_EXCLUDES=(
   "/Networking/APIv2/APIv2Client+Shuffles.swift"
   "/Networking/APIv2/APIv2Client+PasswordReset.swift"
   "/Networking/APIv2/APIv2Client+Ratings.swift"
+  "/Networking/APIv2/APIv2Client+ProfileSections.swift"
+  # prairie.events.v2 user_state websocket observer (network I/O only).
+  "/Networking/HomeWatchStateRealtime.swift"
   # Live unauthenticated /api/v2/system/info probe (network I/O only).
   "/Networking/APIv2/APIv2Probe.swift"
   # Bonjour/UDP discovery and identity probes (network I/O only), like

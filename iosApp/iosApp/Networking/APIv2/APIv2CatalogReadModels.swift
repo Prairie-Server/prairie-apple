@@ -27,6 +27,8 @@ enum APIv2CatalogRead {
         let effectiveVersionResolution: String?
         let episodeCount: Int64?
         let episodeNumber: Int64?
+        /// The series' episode labels: "air_date" or absent.
+        let episodeLabels: String?
         let extras: [ItemExtraInfo]?
         let firstAirDate: String?
         let genres: [String]
@@ -80,8 +82,9 @@ enum APIv2CatalogRead {
         let tvdbId: String?
         let `type`: String
         let userData: WatchRollup?
-        /// The viewer's own 1-5 star rating; absent when unrated.
-        let userRating: Int64?
+        /// The acting profile's own rating, 1 to 10 (stars times two); absent
+        /// when unrated.
+        let userRating: Int?
         let userState: CatalogItemUserState?
         let versions: [FileVersion]
         let videos: [ItemVideoInfo]?
@@ -231,6 +234,8 @@ enum APIv2CatalogRead {
     struct CatalogItemUserState: Decodable {
         let inWatchlist: Bool
         let isFavorite: Bool
+        /// Required since the server added Not interested; absent before.
+        let notInterested: Bool?
         let played: Bool
         /// Present on a series or season the profile has not finished.
         let unplayedCount: Int64?
@@ -362,6 +367,10 @@ enum APIv2CatalogRead {
         let seriesTitle: String?
         let seasonNumber: Int?
         let episodeNumber: Int?
+        /// An episode of a date-labeled series: "air_date", with the
+        /// episode's `airDate`. Absent from older servers.
+        let episodeLabels: String?
+        let airDate: String?
         let effectiveSubtitleLanguage: String?
         let effectiveSubtitleMode: String?
         let effectiveShowForcedSubtitles: Bool?
