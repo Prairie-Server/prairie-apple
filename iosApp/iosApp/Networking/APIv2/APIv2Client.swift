@@ -342,7 +342,7 @@ struct APIv2Client: Sendable {
         let response = try await tokenStore.withOwnerFence(auth) {
             try await mapErrors {
                 try await http.requestData(method: method, path: "/api/v2/\(kind.rawValue)-prefs/\(segment)",
-                    requestIdentity: identity, expectedAccount: auth.account, expectedAuth: auth)
+                    body: body, requestIdentity: identity, expectedAccount: auth.account, expectedAuth: auth)
             }
         }
         guard response.statusCode == 204 else { throw APIv2Error.httpStatus(response.statusCode) }

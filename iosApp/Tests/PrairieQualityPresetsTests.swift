@@ -18,13 +18,13 @@ final class PrairieQualityPresetsTests: XCTestCase {
 
     func testDescribeUsesPresetLabelWhenKnown() {
         XCTAssertEqual(PrairieQualityPresets.describe(resolution: "480p", bitrateKbps: 1_500), "480p")
-        XCTAssertEqual(PrairieQualityPresets.describe(resolution: "auto", bitrateKbps: nil), "Auto")
+        XCTAssertEqual(PrairieQualityPresets.describe(resolution: "auto", bitrateKbps: nil), "Auto, no limit")
     }
 
     func testDescribeFormatsCustomBitratePairs() {
         XCTAssertEqual(PrairieQualityPresets.describe(resolution: "1080p", bitrateKbps: 5_500), "1080p at 5.5 Mbps")
         XCTAssertEqual(PrairieQualityPresets.describe(resolution: "2160p", bitrateKbps: 12_000), "4K at 12 Mbps")
-        XCTAssertEqual(PrairieQualityPresets.describe(resolution: "original", bitrateKbps: nil), "Auto")
+        XCTAssertEqual(PrairieQualityPresets.describe(resolution: "original", bitrateKbps: nil), "Auto, no limit")
     }
 
     func testNormalizeResolutionHandlesLegacySpellings() {
@@ -40,8 +40,8 @@ final class PrairieQualityPresetsTests: XCTestCase {
     }
 
     func testAllPresetsExposeStableIds() {
-        XCTAssertEqual(PrairieQualityPresets.all.count, 8)
-        XCTAssertEqual(Set(PrairieQualityPresets.all.map(\.id)).count, 8)
+        XCTAssertEqual(PrairieQualityPresets.all.count, 9)
+        XCTAssertEqual(Set(PrairieQualityPresets.all.map(\.id)).count, 9)
         XCTAssertTrue(PrairieQualityPresets.all.allSatisfy { !$0.label.isEmpty && !$0.description.isEmpty })
     }
 
