@@ -155,6 +155,7 @@ jobs:
             PrairieNetworkingTests/ThemeMusicPreferencesTests
             PrairieNetworkingTests/ThemeSongsV2Tests
             PrairieNetworkingTests/NetworkingBoxSetGateFillTests
+            PrairieNetworkingTests/NetworkingProfileSectionsGateFillTests
             # Upstream's local-route and server trickplay suites (Nuke-linked host).
             PrairieNetworkingTests/LocalRouteTests
             PrairieNetworkingTests/LocalRouteControllerTests

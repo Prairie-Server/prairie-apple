@@ -660,6 +660,8 @@ targets:
           - ThemeMusicPreferencesTests.swift
           - ThemeSongsV2Tests.swift
           - NetworkingBoxSetGateFillTests.swift
+          # Profile home sections/recipe models and item-collections rows.
+          - NetworkingProfileSectionsGateFillTests.swift
           - AppLanguageTests.swift
           - AccountSessionPersistenceTests.swift
       - path: Tests/Fixtures/SettingsContract/conformance.json
