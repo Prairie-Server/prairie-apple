@@ -89,6 +89,8 @@ struct PlayerNextUpEpisode: Identifiable, Hashable {
     let seriesTitle: String?
     let seasonNumber: Int
     let episodeNumber: Int
+    /// The last episode a multi-episode video plays (E04-E05 gives 5).
+    var episodeNumberEnd: Int? = nil
     let title: String
     let overview: String?
     let runtime: Int?
@@ -126,7 +128,8 @@ struct PlayerNextUpEpisode: Identifiable, Hashable {
     var episodeLabel: String? {
         guard isEpisode else { return nil }
         return EpisodeLabel.text(
-            season: seasonNumber, episode: episodeNumber, style: .colon, labels: episodeLabels, airDate: airDate
+            season: seasonNumber, episode: episodeNumber, end: episodeNumberEnd, style: .colon,
+            labels: episodeLabels, airDate: airDate
         )
     }
 
@@ -137,6 +140,7 @@ struct PlayerNextUpEpisode: Identifiable, Hashable {
         self.seriesTitle = seriesTitle
         seasonNumber = episode.seasonNumber
         episodeNumber = episode.episodeNumber
+        episodeNumberEnd = episode.episodeNumberEnd
         let trimmedTitle = episode.title?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let trimmedTitle, !trimmedTitle.isEmpty {
             title = trimmedTitle
@@ -307,6 +311,16 @@ class PlayerViewModel {
     /// item and file they belong to.
     @ObservationIgnored
     private var serverTrickplayTask: Task<Void, Never>?
+    /// Prepared playback whose trickplay fetch waits for its own load's first
+    /// frame so it does not compete with initial segments. Keyed by that
+    /// load's epoch: a load replaced before its first frame never fetches.
+    @ObservationIgnored
+    private var pendingStartupMetadataPrepared: (epoch: AetherPlaybackController.LoadEpoch, prepared: PreparedPlayback)?
+    /// The item whose artwork, Next Up and On Deck fetches wait for first
+    /// frame. Kept across a route recovery of the same item, which reaches
+    /// that frame on a later epoch; every fresh load replaces it.
+    @ObservationIgnored
+    private var pendingStartupCatalogDetail: WatchDetail?
     @ObservationIgnored
     private var serverTrickplayKey: String?
     var assSubtitles: ASSSubtitleSession { aetherPlaybackController.assSubtitles }
@@ -327,6 +341,7 @@ class PlayerViewModel {
         establishedAetherLoadEpoch = nil
         committedProtocolV3LoadEpoch = nil
         pendingProtocolV3FirstFrameEpoch = nil
+        pendingStartupMetadataPrepared = nil
         pendingProtocolV3SeekReanchorPosition = nil
         pendingProtocolV3TrackChange = nil
         pendingProtocolV3SubtitleReport = nil
@@ -1941,7 +1956,7 @@ class PlayerViewModel {
         ]
         #endif
         settingsRefreshTask = Task { @MainActor [weak self] in
-            await self?.refreshSettingsFromServer()
+            await self?.refreshSettingsFromServerIfStale()
         }
         seekIntervalRefreshTask = Task { [seekIntervalPreferences] in
             await seekIntervalPreferences.refresh()
@@ -2477,10 +2492,20 @@ class PlayerViewModel {
             showNextUpScreen = false
             nextUpEpisode = nil
             nextUpOnDeckItems = []
+            pendingStartupCatalogDetail = nil
             if let detail = currentWatchDetail {
                 loadNextUpCandidate(for: detail)
                 loadNextUpOnDeckItems(for: detail)
             }
+        } else if let detail = pendingStartupCatalogDetail {
+            pendingStartupCatalogDetail = nil
+            pushNowPlayingArtwork(contentId: detail.contentId)
+            loadNextUpCandidate(for: detail)
+            loadNextUpOnDeckItems(for: detail)
+        }
+        if let pending = pendingStartupMetadataPrepared {
+            pendingStartupMetadataPrepared = nil
+            if pending.epoch == epoch { loadServerTrickplay(for: pending.prepared) }
         }
         if activePreparedProtocolV3 != nil {
             pendingProtocolV3FirstFrameEpoch = epoch
@@ -4063,7 +4088,8 @@ class PlayerViewModel {
         // over item.backdropUrl, which usually points at the show-level keyart.
         if let key = SeasonKey(item),
            let episode = seasons[key]?.first(where: {
-               $0.contentId == item.contentId || $0.episodeNumber == item.episodeNumber
+               // A folded episode (E5 of E4–E5) takes its row's still.
+               $0.contentId == item.contentId || $0.folds(item.contentId) || $0.episodeNumber == item.episodeNumber
            }),
            let stillUrl = nonEmpty(episode.stillUrl) {
             return (stillUrl, episode.stillThumbhash)
@@ -4137,9 +4163,12 @@ class PlayerViewModel {
             return lhs.contentId < rhs.contentId
         }
 
-        let currentIndex = orderedEpisodes.firstIndex { $0.contentId == contentId }
+        // An episode a multi-episode video plays (E16 of E15–E16) has no row
+        // of its own; the row that plays it is the current one.
+        let currentIndex = orderedEpisodes.firstIndex { $0.contentId == contentId || $0.folds(contentId) }
             ?? orderedEpisodes.firstIndex {
-                $0.seasonNumber == seasonNumber && $0.episodeNumber == episodeNumber
+                $0.seasonNumber == seasonNumber && $0.episodeNumber <= episodeNumber
+                    && episodeNumber <= ($0.episodeNumberEnd ?? $0.episodeNumber)
             }
         guard let currentIndex, currentIndex < orderedEpisodes.index(before: orderedEpisodes.endIndex) else {
             return nil
@@ -5055,7 +5084,10 @@ class PlayerViewModel {
                     probe = try await Task.detached(priority: .userInitiated) {
                         try AetherEngine.probe(
                             url: sourceURL,
-                            options: LoadOptions(httpHeaders: sourceHeaders),
+                            options: LoadOptions(
+                                httpHeaders: sourceHeaders,
+                                skipsContainerAttachments: true
+                            ),
                             cancellation: cancellation
                         )
                     }.value
@@ -5277,7 +5309,11 @@ class PlayerViewModel {
         // settled and deferred track picks may drive the engine.
         establishedAetherLoadEpoch = loadEpoch
         scrubPreviewProvider.activate(spec)
-        loadServerTrickplay(for: prepared)
+        if startedAetherLoadEpoch == loadEpoch {
+            loadServerTrickplay(for: prepared)
+        } else {
+            pendingStartupMetadataPrepared = (loadEpoch, prepared)
+        }
         adoptAetherInventory()
         reapplyAetherGain()
 
@@ -5675,6 +5711,11 @@ class PlayerViewModel {
 
     func refreshSettingsFromServer() async {
         await settings.refreshFromServer()
+        applySettingsToPlayer()
+    }
+
+    private func refreshSettingsFromServerIfStale() async {
+        await settings.refreshFromServerIfStale()
         applySettingsToPlayer()
     }
 
@@ -6777,14 +6818,16 @@ class PlayerViewModel {
                 // server to resolve a next episode against.
                 if request.offlineDownloadId == nil {
                     DownloadManager.shared.noteEffectiveSubtitlePrefs(prepared.watchDetail)
-                    self.pushNowPlayingArtwork(contentId: prepared.watchDetail.contentId)
-                    // The panel still describes the successor being loaded.
-                    // Fetch its following episode only once it has a picture,
-                    // otherwise the visible Play Now target can jump again.
+                    // Defer artwork, Next Up, and On Deck catalog fetches until
+                    // first frame so they do not contend with stream startup.
                     if !self.isNextUpTransitioning {
-                        self.loadNextUpCandidate(for: prepared.watchDetail)
-                        self.loadNextUpOnDeckItems(for: prepared.watchDetail)
+                        self.pendingStartupCatalogDetail = prepared.watchDetail
+                    } else {
+                        self.pendingStartupCatalogDetail = nil
+                        self.pushNowPlayingArtwork(contentId: prepared.watchDetail.contentId)
                     }
+                } else {
+                    self.pendingStartupCatalogDetail = nil
                 }
                 // The session and Next Up setup above reset these for a new item.
                 if let carriedViewerChoices { self.viewerChoices = carriedViewerChoices }
