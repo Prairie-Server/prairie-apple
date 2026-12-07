@@ -417,6 +417,17 @@ class PlayerViewModel {
         scrubPreviewProvider.serverPreviews = nil
     }
 
+    /// Invoked on tvOS so `TVControlReceiver` pushes state transitions (title
+    /// loaded, first frame rendered, play/pause, error) to connected phones
+    /// immediately instead of waiting for the 500ms tick.
+    @ObservationIgnored
+    var onPrairieControlStateChange: (() -> Void)?
+
+    /// The content ID the player is currently loading or playing.
+    var currentRemoteContentId: String? {
+        lastLoadRequest?.contentId
+    }
+
     var isPlaying = false
     var currentTime: Double = 0 {
         didSet {
@@ -437,6 +448,37 @@ class PlayerViewModel {
     /// the spinner and a way out. Loading after it is a stall, which keeps
     /// the controls.
     var isStartingPlayback: Bool { isLoading && !hasStartedPlayback }
+    /// True while a load is still waiting for its first rendered frame (or a
+    /// same-item reload is still loading) and has neither failed nor ended.
+    /// Keeps the tvOS remote transition overlay and iOS remote loading state
+    /// steady across Aether's `.playing` intent and initial seek/preroll
+    /// phases until `handleAetherStartupMilestone` / `handleFileLoaded()`.
+    var isAwaitingFirstFrame: Bool {
+        guard error == nil,
+              nextUpStartError == nil,
+              !nextUpScreenVideoEnded,
+              !isDisposed,
+              !hasReachedEndOfFile else {
+            return false
+        }
+        // An active Aether load whose startup milestone (`.firstFrame` for
+        // video, `.playing` for audio-only) has not yet fired is still waiting
+        // for frame 1 even if the engine already published `.playing` intent.
+        if let activeEpoch = activeAetherLoadEpoch, startedAetherLoadEpoch != activeEpoch {
+            return true
+        }
+        // A fresh load in flight before Aether attaches (including same-item
+        // remote reloads where `hasStartedPlayback` and `isPlaying` are still
+        // true from the outgoing stream) must stay awaiting its replacement
+        // first frame.
+        if freshLoadTask != nil, activeAetherLoadEpoch == nil, isLoading {
+            return true
+        }
+        if isLoading && !isPlaying {
+            return true
+        }
+        return !hasStartedPlayback && !isPlaying && freshLoadTask != nil
+    }
     /// Loading, a stall or a reconnect, with no error on screen: what the
     /// loading spinner shows.
     var isWaitingToPlay: Bool {
@@ -2132,10 +2174,12 @@ class PlayerViewModel {
                 break
             }
             syncIntroSkipPrompt()
+            onPrairieControlStateChange?()
         case .phase(let phase):
             sourceWatch.observe(phase)
             aetherPhase = phase
             sampleStalledBuffer()
+            let wasLoading = isLoading
             isLoading = currentPhaseIsLoading()
             if case .stalled = phase {
                 watchSourceStall(epoch: scopedEvent.epoch)
@@ -2155,6 +2199,9 @@ class PlayerViewModel {
             }
             refreshPlaybackStats(force: true)
             syncIntroSkipPrompt()
+            if isLoading != wasLoading {
+                onPrairieControlStateChange?()
+            }
         case .playerTime(let playerSeconds):
             if playerSeconds.isFinite, playheadSample?.seconds != playerSeconds {
                 playheadSample = (playerSeconds, .now)
@@ -2544,6 +2591,7 @@ class PlayerViewModel {
             isPlaying: isPlaying,
             playbackRate: effectivePlaybackSpeed
         )
+        onPrairieControlStateChange?()
     }
 
     /// Aether may publish its first-frame flag synchronously while the server
@@ -6547,7 +6595,9 @@ class PlayerViewModel {
         // cannot skip the same intro twice when the reload lands just short of
         // its end, and a recap the viewer went back to watch is not skipped
         // again.
-        if lastLoadRequest?.contentId != request.contentId {
+        let previousContentId = lastLoadRequest?.contentId
+        let isSwitchingContent = previousContentId != nil && previousContentId != request.contentId
+        if previousContentId != request.contentId {
             skipPrompts.forEach { $0.reset() }
             resetBufferingQuality()
             autoSkippedRecapKeys = []
@@ -6623,6 +6673,15 @@ class PlayerViewModel {
         // holding it and a later teardown would report the offline item's
         // position against the stale session.
         let shouldFinalizeCurrentSession = finalizeCurrentSession || request.offlineDownloadId != nil
+        // Silence and pause the outgoing item immediately when switching to a
+        // different title instead of letting audio/video keep running while
+        // the old server session stops.
+        var disposedAetherForReplacement = false
+        if isSwitchingContent {
+            disposeAetherPlayback(forReplacement: true)
+            disposedAetherForReplacement = true
+            isPlaying = false
+        }
         // From here until this task exits, its catch is the only handler for
         // a load failure — see `handleAetherFailure`.
         freshLoadOwnsFailureHandling = true
@@ -6631,9 +6690,33 @@ class PlayerViewModel {
             // The load holds speed tests off from here, before its start
             // request registers it.
             self.syncSpeedTestHold()
+            // Overlap the incoming item's watch-detail read with the outgoing
+            // session's stop (when switching titles) and with the init-time
+            // settings refresh (on cold start). Same-item reloads skip the
+            // prefetch so they read fresh resume state after stop/progress.
+            // Capture the active auth owner, account/server scope, and cache
+            // invalidation token so a login replacement or scope switch away
+            // and back discards the prefetched detail.
+            let prefetchFence = WatchDetailPrefetchFence(
+                serverId: ServerRegistry.shared.activeServer?.id,
+                accountId: AuthService.shared.accountID,
+                owner: TokenStore.shared.ownerSnapshot,
+                cacheToken: ResponseCache.shared.writeToken,
+                cacheKey: CacheKey.itemWatchDetail(request.contentId, libraryId: request.libraryId)
+            )
+            let watchDetailPrefetch: Task<WatchDetail, Error>? =
+                request.offlineDownloadId == nil && previousContentId != request.contentId
+                ? Task {
+                    try await PrairieAPI.shared.watchDetail(
+                        contentId: request.contentId,
+                        libraryId: request.libraryId
+                    )
+                }
+                : nil
             var uncommittedPrepared: PreparedPlayback?
             var adoptedBufferingPlan = false
             defer {
+                watchDetailPrefetch?.cancel()
                 self.settleViewerQualityChange(qualityChange, adopted: false)
                 if self.freshLoadGeneration == currentFreshLoadGeneration {
                     // A reconnect handoff this load began but never installed.
@@ -6680,7 +6763,9 @@ class PlayerViewModel {
                   currentStreamLoadGeneration == self.streamLoadGeneration else { return }
 
             do {
-                self.disposeAetherPlayback(forReplacement: true)
+                if !disposedAetherForReplacement {
+                    self.disposeAetherPlayback(forReplacement: true)
+                }
                 guard !Task.isCancelled, !self.isDisposed else { return }
 
                 // The init kicked off `settingsRefreshTask` to fetch the
@@ -6755,6 +6840,8 @@ class PlayerViewModel {
                         probeEstimateKbps: probeEstimateKbps,
                         // A Restore this start displaced: its clear rides here.
                         learnedLimit: self.takeOwedBufferingLearnedLimitClear(),
+                        watchDetailPrefetch: watchDetailPrefetch,
+                        watchDetailPrefetchFence: prefetchFence,
                         timeout: origin == .userInitiated || origin == .resumeAfterEnd
                             ? nil : Self.autoplayStartSessionTimeout
                     )
@@ -6842,6 +6929,7 @@ class PlayerViewModel {
                 self.duration = session.durationSeconds ?? prepared.selectedVersion.duration ?? 0
                 self.currentTime = self.movieTime(for: session)
                 self.applyMarkerTimeline(PlayerMarkerTimeline(version: prepared.selectedVersion))
+                self.onPrairieControlStateChange?()
 
                 guard let streamRequest = await self.makeStreamRequest(
                     session: session,
@@ -6981,12 +7069,22 @@ class PlayerViewModel {
     /// `BeginFreshLoadError.startSessionTimeout` for the caller's catch block.
     /// If the surrounding `freshLoadTask` itself is cancelled (e.g. user
     /// navigated away), we propagate the cancellation unchanged.
+    private struct WatchDetailPrefetchFence: Equatable, Sendable {
+        let serverId: String?
+        let accountId: String?
+        let owner: CredentialOwnerSnapshot
+        let cacheToken: UInt64
+        let cacheKey: String
+    }
+
     private func runStartSession(
         request: LoadRequest,
         resumePosition: Double?,
         allowNearEndResume: Bool,
         probeEstimateKbps: Int?,
         learnedLimit: String?,
+        watchDetailPrefetch: Task<WatchDetail, Error>? = nil,
+        watchDetailPrefetchFence: WatchDetailPrefetchFence? = nil,
         timeout: TimeInterval?
     ) async throws -> PreparedPlayback {
         let initialSubtitlePreferences: PlaybackSessionBridge.InitialProtocolV3SubtitlePreferences? = {
@@ -7021,7 +7119,31 @@ class PlayerViewModel {
         }
         let bufferingQualityMode = settings.bufferingQualityMode
         let startSession = { [sessionBridge] () async throws -> PreparedPlayback in
-            try await sessionBridge.startSession(
+            let prefetchedDetail: WatchDetail?
+            if let watchDetailPrefetch {
+                let candidate = try? await withTaskCancellationHandler {
+                    try await watchDetailPrefetch.value
+                } onCancel: {
+                    watchDetailPrefetch.cancel()
+                }
+                let fenceMatches: Bool = await MainActor.run {
+                    guard let fence = watchDetailPrefetchFence else { return true }
+                    return ServerRegistry.shared.activeServer?.id == fence.serverId
+                        && AuthService.shared.accountID == fence.accountId
+                        && TokenStore.shared.ownerSnapshot == fence.owner
+                        && !ResponseCache.shared.wasInvalidated(fence.cacheKey, after: fence.cacheToken)
+                }
+                if let candidate,
+                   fenceMatches,
+                   candidate.contentId == request.contentId {
+                    prefetchedDetail = candidate
+                } else {
+                    prefetchedDetail = nil
+                }
+            } else {
+                prefetchedDetail = nil
+            }
+            return try await sessionBridge.startSession(
                 contentId: request.contentId,
                 libraryId: request.libraryId,
                 preferredFileId: request.preferredFileId,
@@ -7040,7 +7162,8 @@ class PlayerViewModel {
                 learnedLimit: learnedLimit,
                 allowAlternateVersions: request.allowAlternateVersions,
                 pinsVersion: request.pinsVersion,
-                startsAtFirstPart: request.startsAtFirstPart
+                startsAtFirstPart: request.startsAtFirstPart,
+                prefetchedWatchDetail: prefetchedDetail
             )
         }
         guard let timeout else {
@@ -7155,6 +7278,7 @@ class PlayerViewModel {
                     duration: 6
                 )
             }
+            onPrairieControlStateChange?()
         case .recovery:
             let logMessage = MediaLogRedactor.sanitize(diagnosticMessage)
             Self.logger.warning(
@@ -7172,6 +7296,7 @@ class PlayerViewModel {
                 tone: .warning,
                 duration: 6
             )
+            onPrairieControlStateChange?()
         case .reconnect:
             guard reconnectCycle.isActive else {
                 // The start was answered with a plan, so the reconnect is
@@ -7278,6 +7403,7 @@ class PlayerViewModel {
         errorIsRetryable = retryable
         isLoading = false
         isPlaying = false
+        onPrairieControlStateChange?()
     }
 
     @discardableResult
@@ -11858,10 +11984,10 @@ extension PlayerViewModel {
     /// its temporary profile alive. This uses the same session transition as
     /// Next Up rather than dismissing and presenting another player view.
     @MainActor
-    func replacePrairieControlPlayback(_ request: PrairieControlPlaybackRequest) {
+    func replacePrairieControlPlayback(_ request: PrairieControlPlaybackRequest, titleHint: String? = nil) {
         guard !isDisposed, !isWatchPartyPlayback else { return }
         leaveShuffle()
-        title = ""
+        title = titleHint?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         metadata = .empty
         artworkPosterURLHint = nil
         artworkBackdropURLHint = nil
@@ -11876,6 +12002,7 @@ extension PlayerViewModel {
             resumePositionOverride: request.resumePosition,
             finalizeCurrentSession: true
         )
+        onPrairieControlStateChange?()
     }
 
     @MainActor
@@ -12005,8 +12132,8 @@ extension PlayerViewModel {
             sessionId: hasPreparedContent ? activePlaybackSessionId : nil,
             title: titleText.isEmpty ? "Loading" : titleText, // i18n-ignore: Remote Control state sent to the phone (D44)
             subtitle: subtitleText.isEmpty ? nil : subtitleText,
-            isPlaying: hasPreparedContent && isPlaying,
-            isLoading: isLoading,
+            isPlaying: hasPreparedContent && !isAwaitingFirstFrame && isPlaying,
+            isLoading: isAwaitingFirstFrame || isLoading,
             isBuffering: hasPreparedContent && isBuffering,
             currentTime: hasPreparedContent ? currentTime : 0,
             duration: hasPreparedContent ? duration : 0,

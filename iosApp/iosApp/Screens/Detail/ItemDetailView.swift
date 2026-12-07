@@ -620,6 +620,10 @@ private struct ItemDetailPhoneContent: View {
     /// The cast button's in-flight watch-state read. A second tap replaces it.
     @State private var controlResumeLookupTask: Task<Void, Never>?
     @State private var isShowingControlPicker = false
+    /// Set when the user picks a TV from the play picker so the remote sheet
+    /// opens immediately after the picker sheet finishes dismissing while
+    /// connect + handoff are already running in parallel.
+    @State private var shouldOpenRemoteAfterPickerDismiss = false
 
     private var seriesSelection: SeriesDetailContext? {
         guard viewModel.detail?.type == "series" else { return nil }
@@ -866,8 +870,25 @@ private struct ItemDetailPhoneContent: View {
         } action: { column in
             statusColumn = column
         }
-        .sheet(item: $controlRequestBox, onDismiss: { router.refitItemDetail() }) { box in
-            PrairieControlTargetPickerView(request: box.request, controller: prairieControl)
+        .sheet(item: $controlRequestBox, onDismiss: {
+            router.refitItemDetail()
+            if shouldOpenRemoteAfterPickerDismiss {
+                shouldOpenRemoteAfterPickerDismiss = false
+                if prairieControl.errorMessage != nil {
+                    prairieControl.isShowingRemoteControl = true
+                } else {
+                    prairieControl.showRemoteControl()
+                }
+            }
+        }) { box in
+            PrairieControlTargetPickerView(
+                request: box.request,
+                controller: prairieControl,
+                onStartPlay: { target, request in
+                    shouldOpenRemoteAfterPickerDismiss = true
+                    prairieControl.startPlay(on: target, request: request, presentRemote: false)
+                }
+            )
         }
         .sheet(isPresented: $isShowingControlPicker, onDismiss: { router.refitItemDetail() }) {
             PrairieControlTargetPickerView(request: nil, controller: prairieControl)
