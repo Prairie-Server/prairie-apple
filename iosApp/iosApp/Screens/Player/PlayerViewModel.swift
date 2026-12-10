@@ -81,15 +81,16 @@ enum RecapAutoSkipPolicy {
     }
 }
 
-/// What the up-next screen offers: the series' next episode, a shuffle's
-/// next pick, which may be a movie, or, when neither exists, the first On
-/// Deck item.
+/// What the up-next screen offers: the series' next episode, or a shuffle's
+/// next pick, which may be a movie.
 struct PlayerNextUpEpisode: Identifiable, Hashable {
     let contentId: String
     let seriesId: String?
     let seriesTitle: String?
     let seasonNumber: Int
     let episodeNumber: Int
+    /// The last episode a multi-episode video plays (E04-E05 gives 5).
+    var episodeNumberEnd: Int? = nil
     let title: String
     let overview: String?
     let runtime: Int?
@@ -101,9 +102,6 @@ struct PlayerNextUpEpisode: Identifiable, Hashable {
     /// The profile's watch state for the next episode, so the Up Next screen
     /// can apply spoiler protection.
     let watchState: EpisodeWatchState
-    /// Taken from On Deck because the current item has no successor. It may
-    /// be another title in another library.
-    var isFromOnDeck = false
     /// `title` is the app's "Episode N" for an episode the server left untitled.
     private(set) var titleIsFallback = false
     /// The series' episode labels: "air_date" names the episode by its air
@@ -130,7 +128,8 @@ struct PlayerNextUpEpisode: Identifiable, Hashable {
     var episodeLabel: String? {
         guard isEpisode else { return nil }
         return EpisodeLabel.text(
-            season: seasonNumber, episode: episodeNumber, style: .colon, labels: episodeLabels, airDate: airDate
+            season: seasonNumber, episode: episodeNumber, end: episodeNumberEnd, style: .colon,
+            labels: episodeLabels, airDate: airDate
         )
     }
 
@@ -141,6 +140,7 @@ struct PlayerNextUpEpisode: Identifiable, Hashable {
         self.seriesTitle = seriesTitle
         seasonNumber = episode.seasonNumber
         episodeNumber = episode.episodeNumber
+        episodeNumberEnd = episode.episodeNumberEnd
         let trimmedTitle = episode.title?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let trimmedTitle, !trimmedTitle.isEmpty {
             title = trimmedTitle
@@ -176,29 +176,6 @@ struct PlayerNextUpEpisode: Identifiable, Hashable {
         episodeLabels = item.episodeLabels
         // Shuffle picks carry no watch state, so an episode reads as untouched.
         watchState = EpisodeWatchState(played: false)
-    }
-
-    init(onDeckItem item: PlayerOnDeckItem) {
-        let section = item.sectionItem
-        isFromOnDeck = true
-        contentId = item.contentId
-        isEpisode = section.isEpisodeItem
-        seriesId = isEpisode ? section.seriesId : nil
-        seriesTitle = isEpisode ? section.seriesTitle : nil
-        seasonNumber = section.seasonNumber ?? 0
-        episodeNumber = section.episodeNumber ?? 0
-        let trimmedTitle = section.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        titleIsFallback = trimmedTitle.isEmpty && isEpisode
-        title = titleIsFallback ? AppLanguage.string(.detailEpisode(LocaleFormat.integer(episodeNumber))) : trimmedTitle
-        overview = section.overview
-        runtime = section.runtime
-        stillUrl = item.artworkUrl
-        stillThumbhash = item.artworkThumbhash
-        // A Home card carries its series' episode labels and, for a
-        // date-labeled series (sports), the air date that names it.
-        airDate = section.airDate
-        episodeLabels = section.episodeLabels
-        watchState = EpisodeWatchState(sectionItem: section)
     }
 }
 
@@ -238,15 +215,18 @@ struct PlayerBackendCapabilities: Equatable {
     let supportsSecondarySubtitles: Bool
     let supportsSubtitleDelay: Bool
     let supportsSubtitleStyling: Bool
+    let supportsSubtitleBrightness: Bool
 
     static func aether(
         subtitleOverlayControls: Bool,
-        hasTextSubtitleTrack: Bool
+        hasTextSubtitleTrack: Bool,
+        supportsSubtitleBrightness: Bool = true
     ) -> PlayerBackendCapabilities {
         PlayerBackendCapabilities(
             supportsSecondarySubtitles: hasTextSubtitleTrack,
             supportsSubtitleDelay: subtitleOverlayControls,
-            supportsSubtitleStyling: subtitleOverlayControls
+            supportsSubtitleStyling: subtitleOverlayControls,
+            supportsSubtitleBrightness: supportsSubtitleBrightness
         )
     }
 }
@@ -285,7 +265,31 @@ class PlayerViewModel {
 
     let aetherPlaybackController: AetherPlaybackController
     @ObservationIgnored
-    private var activeAetherLoadEpoch: AetherPlaybackController.LoadEpoch?
+    private var activeAetherLoadEpoch: AetherPlaybackController.LoadEpoch? {
+        didSet {
+            if activeAetherLoadEpoch == nil {
+                mountedPlannedDynamicRange = (nil, nil)
+                latestEngineDynamicRangeState = .confirmed(.sdr)
+            } else {
+                latestEngineDynamicRangeState = aetherPlaybackController.engine.dynamicRangeState
+            }
+            updateActiveDynamicRange()
+        }
+    }
+    @ObservationIgnored
+    private var mountedPlannedDynamicRange: (source: String?, output: String?) = (nil, nil)
+    @ObservationIgnored
+    private var latestEngineDynamicRangeState: VideoDynamicRangeState = .confirmed(.sdr)
+    /// The dynamic range bucket currently driving subtitle brightness.
+    /// Observed by SwiftUI overlays, player settings UI, and native HLS text
+    /// style rules.
+    private(set) var activeDynamicRange: SubtitleDynamicRange = .sdr
+
+    /// Effective subtitle brightness (10–100%) for the currently playing
+    /// dynamic range, respecting strict "Use Device Settings".
+    var activeSubtitleBrightness: Int {
+        settings.effectiveSubtitleBrightness(for: activeDynamicRange)
+    }
     /// The epoch whose `finishLoad` has returned, i.e. whose engine startup ran
     /// to completion and whose decode route is therefore settled.
     ///
@@ -334,6 +338,16 @@ class PlayerViewModel {
     /// item and file they belong to.
     @ObservationIgnored
     private var serverTrickplayTask: Task<Void, Never>?
+    /// Prepared playback whose trickplay fetch waits for its own load's first
+    /// frame so it does not compete with initial segments. Keyed by that
+    /// load's epoch: a load replaced before its first frame never fetches.
+    @ObservationIgnored
+    private var pendingStartupMetadataPrepared: (epoch: AetherPlaybackController.LoadEpoch, prepared: PreparedPlayback)?
+    /// The item whose artwork, Next Up and On Deck fetches wait for first
+    /// frame. Kept across a route recovery of the same item, which reaches
+    /// that frame on a later epoch; every fresh load replaces it.
+    @ObservationIgnored
+    private var pendingStartupCatalogDetail: WatchDetail?
     @ObservationIgnored
     private var serverTrickplayKey: String?
     var assSubtitles: ASSSubtitleSession { aetherPlaybackController.assSubtitles }
@@ -354,6 +368,7 @@ class PlayerViewModel {
         establishedAetherLoadEpoch = nil
         committedProtocolV3LoadEpoch = nil
         pendingProtocolV3FirstFrameEpoch = nil
+        pendingStartupMetadataPrepared = nil
         pendingProtocolV3SeekReanchorPosition = nil
         pendingProtocolV3TrackChange = nil
         pendingProtocolV3SubtitleReport = nil
@@ -429,6 +444,17 @@ class PlayerViewModel {
         scrubPreviewProvider.serverPreviews = nil
     }
 
+    /// Invoked on tvOS so `TVControlReceiver` pushes state transitions (title
+    /// loaded, first frame rendered, play/pause, error) to connected phones
+    /// immediately instead of waiting for the 500ms tick.
+    @ObservationIgnored
+    var onPrairieControlStateChange: (() -> Void)?
+
+    /// The content ID the player is currently loading or playing.
+    var currentRemoteContentId: String? {
+        lastLoadRequest?.contentId
+    }
+
     var isPlaying = false
     var currentTime: Double = 0 {
         didSet {
@@ -449,6 +475,37 @@ class PlayerViewModel {
     /// the spinner and a way out. Loading after it is a stall, which keeps
     /// the controls.
     var isStartingPlayback: Bool { isLoading && !hasStartedPlayback }
+    /// True while a load is still waiting for its first rendered frame (or a
+    /// same-item reload is still loading) and has neither failed nor ended.
+    /// Keeps the tvOS remote transition overlay and iOS remote loading state
+    /// steady across Aether's `.playing` intent and initial seek/preroll
+    /// phases until `handleAetherStartupMilestone` / `handleFileLoaded()`.
+    var isAwaitingFirstFrame: Bool {
+        guard error == nil,
+              nextUpStartError == nil,
+              !nextUpScreenVideoEnded,
+              !isDisposed,
+              !hasReachedEndOfFile else {
+            return false
+        }
+        // An active Aether load whose startup milestone (`.firstFrame` for
+        // video, `.playing` for audio-only) has not yet fired is still waiting
+        // for frame 1 even if the engine already published `.playing` intent.
+        if let activeEpoch = activeAetherLoadEpoch, startedAetherLoadEpoch != activeEpoch {
+            return true
+        }
+        // A fresh load in flight before Aether attaches (including same-item
+        // remote reloads where `hasStartedPlayback` and `isPlaying` are still
+        // true from the outgoing stream) must stay awaiting its replacement
+        // first frame.
+        if freshLoadTask != nil, activeAetherLoadEpoch == nil, isLoading {
+            return true
+        }
+        if isLoading && !isPlaying {
+            return true
+        }
+        return !hasStartedPlayback && !isPlaying && freshLoadTask != nil
+    }
     /// Loading, a stall or a reconnect, with no error on screen: what the
     /// loading spinner shows.
     var isWaitingToPlay: Bool {
@@ -930,11 +987,14 @@ class PlayerViewModel {
         let nativeSubtitleIsSelected = engine.activeSubtitleTrackIndex.flatMap { selectedID in
             engine.subtitleTracks.first { $0.id == selectedID }
         }?.isNativelyRenderedSubtitle == true
+        let isServerBurnIn = activePreparedProtocolV3?.plan.subtitle.mode == PlaybackProtocolV3.SubtitleMode.burnIn
         return .aether(
+            // Delay and styling still drive the overlay's secondary and live cues under burn-in.
             subtitleOverlayControls: !nativeSubtitleIsSelected,
             hasTextSubtitleTrack: subtitleTracks.contains {
                 !SubtitleCodecClassifier.isBitmap($0.codec)
-            }
+            },
+            supportsSubtitleBrightness: !isServerBurnIn
         )
     }
     /// The route in English: the diagnostics' `play_method` and the logs'
@@ -1705,6 +1765,38 @@ class PlayerViewModel {
     @ObservationIgnored
     private var refreshHomeAfterPlaybackWrite: (@MainActor () -> Void)?
     #endif
+    /// The series, or the movie, the Up Next screen says the viewer finished:
+    /// nothing follows it, it reached its end credits or its natural end, and
+    /// no lookup or start failed. Nil otherwise.
+    var nextUpFinishedTitle: String? {
+        guard nextUpEpisode == nil,
+              !isLoadingNextUpEpisode,
+              shuffleState == nil,
+              nextUpLookupError == nil,
+              nextUpStartError == nil,
+              nextUpItemReachedItsEnd else { return nil }
+        return Self.nonEmpty(nextUpFinishedItemIsEpisode ? metadata.seriesTitle : metadata.primaryTitle)
+    }
+
+    /// The playing item reached its end credits, where the server counts it
+    /// watched, or the end of the file. A stream that dropped short of the end
+    /// has not, and the prompt window before the end can open earlier.
+    private var nextUpItemReachedItsEnd: Bool {
+        if nextUpScreenVideoEnded { return !reachedEndPrematurely }
+        if nextUpPresentationSource == .credits { return true }
+        guard let creditsStart = markerTimeline.endCreditsStart(
+            duration: duration,
+            isEpisode: nextUpFinishedItemIsEpisode
+        ) else { return false }
+        return currentTime >= creditsStart
+    }
+
+    /// The finished item is an episode, so the Up Next screen says no next
+    /// episode is available; after a movie it only points to On Deck.
+    var nextUpFinishedItemIsEpisode: Bool {
+        currentWatchDetail.map { PrairieMediaType.isEpisode($0.type) } ?? false
+    }
+
     var nextUpCarouselItems: [PlayerOnDeckItem] {
         let hiddenIds = Set([lastLoadRequest?.contentId, nextUpEpisode?.contentId].compactMap { $0 })
         return nextUpOnDeckItems.filter { !hiddenIds.contains($0.contentId) }
@@ -1936,7 +2028,7 @@ class PlayerViewModel {
         ]
         #endif
         settingsRefreshTask = Task { @MainActor [weak self] in
-            await self?.refreshSettingsFromServer()
+            await self?.refreshSettingsFromServerIfStale()
         }
         seekIntervalRefreshTask = Task { [seekIntervalPreferences] in
             await seekIntervalPreferences.refresh()
@@ -2112,10 +2204,12 @@ class PlayerViewModel {
                 break
             }
             syncIntroSkipPrompt()
+            onPrairieControlStateChange?()
         case .phase(let phase):
             sourceWatch.observe(phase)
             aetherPhase = phase
             sampleStalledBuffer()
+            let wasLoading = isLoading
             isLoading = currentPhaseIsLoading()
             if case .stalled = phase {
                 watchSourceStall(epoch: scopedEvent.epoch)
@@ -2135,6 +2229,9 @@ class PlayerViewModel {
             }
             refreshPlaybackStats(force: true)
             syncIntroSkipPrompt()
+            if isLoading != wasLoading {
+                onPrairieControlStateChange?()
+            }
         case .playerTime(let playerSeconds):
             if playerSeconds.isFinite, playheadSample?.seconds != playerSeconds {
                 playheadSample = (playerSeconds, .now)
@@ -2223,6 +2320,21 @@ class PlayerViewModel {
             handlePlaybackError(message)
         case .nativeTransportChanged, .itemStalled, .itemMediaRequestFailed, .transportIntentChanged:
             break // noteBufferingTransportEvent
+        case .dynamicRangeState(let state):
+            latestEngineDynamicRangeState = state
+            updateActiveDynamicRange()
+            refreshPlaybackStats(force: true)
+        }
+    }
+
+    private func updateActiveDynamicRange() {
+        let resolved = SubtitleDynamicRange.resolve(
+            engineState: latestEngineDynamicRangeState,
+            plannedSourceDynamicRange: mountedPlannedDynamicRange.source,
+            plannedOutputDynamicRange: mountedPlannedDynamicRange.output
+        )
+        if activeDynamicRange != resolved {
+            activeDynamicRange = resolved
         }
     }
 
@@ -2472,10 +2584,20 @@ class PlayerViewModel {
             showNextUpScreen = false
             nextUpEpisode = nil
             nextUpOnDeckItems = []
+            pendingStartupCatalogDetail = nil
             if let detail = currentWatchDetail {
                 loadNextUpCandidate(for: detail)
                 loadNextUpOnDeckItems(for: detail)
             }
+        } else if let detail = pendingStartupCatalogDetail {
+            pendingStartupCatalogDetail = nil
+            pushNowPlayingArtwork(contentId: detail.contentId)
+            loadNextUpCandidate(for: detail)
+            loadNextUpOnDeckItems(for: detail)
+        }
+        if let pending = pendingStartupMetadataPrepared {
+            pendingStartupMetadataPrepared = nil
+            if pending.epoch == epoch { loadServerTrickplay(for: pending.prepared) }
         }
         if activePreparedProtocolV3 != nil {
             pendingProtocolV3FirstFrameEpoch = epoch
@@ -2514,6 +2636,7 @@ class PlayerViewModel {
             isPlaying: isPlaying,
             playbackRate: effectivePlaybackSpeed
         )
+        onPrairieControlStateChange?()
     }
 
     /// Aether may publish its first-frame flag synchronously while the server
@@ -3878,7 +4001,6 @@ class PlayerViewModel {
               let seriesId = detail.seriesId,
               let seasonNumber = detail.seasonNumber,
               let episodeNumber = detail.episodeNumber else {
-            offerOnDeckItemIfNothingNext()
             return
         }
 
@@ -3904,7 +4026,6 @@ class PlayerViewModel {
                 self.nextUpEpisode = episode
                 self.isLoadingNextUpEpisode = false
                 self.nextUpLookupError = nil
-                if episode == nil && self.offerOnDeckItemIfNothingNext() { return }
                 if self.showNextUpScreen {
                     self.startNextUpCountdownIfNeeded()
                 } else {
@@ -3944,12 +4065,11 @@ class PlayerViewModel {
                 guard isCurrentOwner else { throw HTTPError.requestIdentityChanged }
                 let response = read.response
                 let items = await self.resolveOnDeckItems(from: response, currentDetail: detail)
-                // A newer load cancels this task; its items would become that
-                // load's Up Next pick.
+                // A newer load cancels this task; its items would fill that
+                // load's On Deck row.
                 guard !Task.isCancelled, !self.isDisposed else { return }
                 self.nextUpOnDeckItems = items
                 self.isLoadingNextUpOnDeck = false
-                if self.offerOnDeckItemIfNothingNext() { return }
                 self.updateNextUpPresentation(for: self.currentTime)
             } catch {
                 guard !Task.isCancelled, !self.isDisposed else { return }
@@ -3957,34 +4077,6 @@ class PlayerViewModel {
                 self.isLoadingNextUpOnDeck = false
             }
         }
-    }
-
-    /// With no next episode, the first On Deck item is up next. It never
-    /// counts down (`nextUpPickAutoPlays`), so it plays only from Play Now.
-    /// A failed episode lookup offers nothing: the series may still have a
-    /// next episode. Returns whether it offered one.
-    @discardableResult
-    private func offerOnDeckItemIfNothingNext() -> Bool {
-        #if os(macOS)
-        // macOS has no Up Next screen, so the pick would start another title
-        // with no countdown on screen and no way to cancel it.
-        return false
-        #else
-        guard !isWatchPartyPlayback,
-              shuffleState == nil,
-              nextUpEpisode == nil,
-              !isLoadingNextUpEpisode,
-              nextUpLookupError == nil,
-              !isStartingNextUp,
-              let item = nextUpCarouselItems.first else { return false }
-        nextUpEpisode = PlayerNextUpEpisode(onDeckItem: item)
-        if showNextUpScreen {
-            startNextUpCountdownIfNeeded()
-        } else {
-            updateNextUpPresentation(for: currentTime)
-        }
-        return true
-        #endif
     }
 
     private func resolveOnDeckItems(
@@ -4089,7 +4181,8 @@ class PlayerViewModel {
         // over item.backdropUrl, which usually points at the show-level keyart.
         if let key = SeasonKey(item),
            let episode = seasons[key]?.first(where: {
-               $0.contentId == item.contentId || $0.episodeNumber == item.episodeNumber
+               // A folded episode (E5 of E4–E5) takes its row's still.
+               $0.contentId == item.contentId || $0.folds(item.contentId) || $0.episodeNumber == item.episodeNumber
            }),
            let stillUrl = nonEmpty(episode.stillUrl) {
             return (stillUrl, episode.stillThumbhash)
@@ -4163,9 +4256,12 @@ class PlayerViewModel {
             return lhs.contentId < rhs.contentId
         }
 
-        let currentIndex = orderedEpisodes.firstIndex { $0.contentId == contentId }
+        // An episode a multi-episode video plays (E16 of E15–E16) has no row
+        // of its own; the row that plays it is the current one.
+        let currentIndex = orderedEpisodes.firstIndex { $0.contentId == contentId || $0.folds(contentId) }
             ?? orderedEpisodes.firstIndex {
-                $0.seasonNumber == seasonNumber && $0.episodeNumber == episodeNumber
+                $0.seasonNumber == seasonNumber && $0.episodeNumber <= episodeNumber
+                    && episodeNumber <= ($0.episodeNumberEnd ?? $0.episodeNumber)
             }
         guard let currentIndex, currentIndex < orderedEpisodes.index(before: orderedEpisodes.endIndex) else {
             return nil
@@ -4249,16 +4345,15 @@ class PlayerViewModel {
         startNextUpCountdownIfNeeded()
     }
 
-    /// Auto-play is on and the pick is the next episode or a shuffle's pick.
-    /// An On Deck pick is another title the viewer didn't ask to continue
-    /// into, so it waits for Play Now.
+    /// Auto-play is on and there is a next episode or a shuffle's pick.
     private var nextUpPickAutoPlays: Bool {
-        guard settings.autoPlayNextEpisode, let pick = nextUpEpisode else { return false }
-        #if !os(macOS)
+        guard settings.autoPlayNextEpisode, nextUpEpisode != nil else { return false }
+        #if os(macOS)
         // The Mac player has no Next Up screen to wait on, so it never gates.
-        guard !stillWatchingGuard.shouldGate(threshold: settings.stillWatchingThreshold) else { return false }
+        return true
+        #else
+        return !stillWatchingGuard.shouldGate(threshold: settings.stillWatchingThreshold)
         #endif
-        return !pick.isFromOnDeck
     }
 
     private func startNextUpCountdownIfNeeded() {
@@ -4492,11 +4587,8 @@ class PlayerViewModel {
         )
         // No quality override: the next title starts on the saved settings
         // for the connection, since an in-player pick applies only to the
-        // title it was made on. An On Deck pick is another title, often in
-        // another library; it starts like a tap on its card.
-        if nextUpEpisode?.isFromOnDeck != true {
-            request.libraryId = libraryId
-        }
+        // title it was made on.
+        request.libraryId = libraryId
         beginFreshLoad(
             request: request,
             progressPosition: completionProgressPositionForCurrentItem(),
@@ -4837,14 +4929,11 @@ class PlayerViewModel {
         }
         // The player closed while the next episode was still loading. Autoplay
         // keeps that episode's season in `nextUpEpisode`; otherwise assume the
-        // previous episode's season. An On Deck pick belongs to its own
-        // series, or to none, not to the one that just finished. A remount of
-        // the same episode, such as Keep Watching after the end, still knows
-        // whether it was finished.
+        // previous episode's season. A remount of the same episode, such as
+        // Keep Watching after the end, still knows whether it was finished.
         guard let loadingId = lastLoadRequest?.contentId else { return nil }
         let queued = nextUpEpisode?.contentId == loadingId ? nextUpEpisode : nil
-        let seriesId = queued?.isFromOnDeck == true ? queued?.seriesId : lastSeriesPlayback?.seriesId
-        guard let seriesId = Self.nonEmpty(seriesId) else { return nil }
+        guard let seriesId = Self.nonEmpty(lastSeriesPlayback?.seriesId) else { return nil }
         return SeriesPlaybackReturn(
             episodeContentId: loadingId,
             seriesContentId: seriesId,
@@ -5088,7 +5177,10 @@ class PlayerViewModel {
                     probe = try await Task.detached(priority: .userInitiated) {
                         try AetherEngine.probe(
                             url: sourceURL,
-                            options: LoadOptions(httpHeaders: sourceHeaders),
+                            options: LoadOptions(
+                                httpHeaders: sourceHeaders,
+                                skipsContainerAttachments: true
+                            ),
                             cancellation: cancellation
                         )
                     }.value
@@ -5249,6 +5341,10 @@ class PlayerViewModel {
             spec,
             shouldPlayWhenReady: shouldPlayWhenReady
         )
+        mountedPlannedDynamicRange = (
+            prepared.protocolV3?.plan.source.dynamicRange,
+            prepared.protocolV3?.plan.effectiveRecipe.dynamicRange
+        )
         activeAetherLoadEpoch = loadEpoch
         // Aether keeps a speed only across a reload of the same source, so a
         // party member's rate is handed over again once this load plays.
@@ -5310,7 +5406,11 @@ class PlayerViewModel {
         // settled and deferred track picks may drive the engine.
         establishedAetherLoadEpoch = loadEpoch
         scrubPreviewProvider.activate(spec)
-        loadServerTrickplay(for: prepared)
+        if startedAetherLoadEpoch == loadEpoch {
+            loadServerTrickplay(for: prepared)
+        } else {
+            pendingStartupMetadataPrepared = (loadEpoch, prepared)
+        }
         adoptAetherInventory()
         reapplyAetherGain()
 
@@ -5711,6 +5811,11 @@ class PlayerViewModel {
         applySettingsToPlayer()
     }
 
+    private func refreshSettingsFromServerIfStale() async {
+        await settings.refreshFromServerIfStale()
+        applySettingsToPlayer()
+    }
+
     func setSubtitleAppearance(_ appearance: SubtitleAppearance) async {
         await settings.setSubtitleAppearance(appearance)
     }
@@ -5734,6 +5839,24 @@ class PlayerViewModel {
 
     func setSubtitleDeviceOverrideEnabled(_ enabled: Bool) async {
         await settings.setSubtitleDeviceOverrideEnabled(enabled)
+    }
+
+    /// Applies `mutate` to the current subtitle brightness, stages it
+    /// synchronously so consecutive edits compose, and flushes to the server.
+    func updateSubtitleBrightness(_ mutate: (inout SubtitleBrightness) -> Void) {
+        var next = settings.subtitleBrightness
+        mutate(&next)
+        // Picking the checked value in the Mac menu or the tvOS picker changes nothing; staging it would
+        // queue a write and bump the mutation generation, which discards an in-flight refresh's read.
+        guard next != settings.subtitleBrightness else { return }
+        settings.stageSubtitleBrightness(next)
+        Task { [settings] in
+            await settings.flushPendingDeviceSettings()
+        }
+    }
+
+    func setSubtitleBrightnessDeviceOverrideEnabled(_ enabled: Bool) async {
+        await settings.setSubtitleBrightnessDeviceOverrideEnabled(enabled)
     }
 
     func setSubtitleMatchesSystemAppearance(_ enabled: Bool) {
@@ -6539,7 +6662,9 @@ class PlayerViewModel {
         // cannot skip the same intro twice when the reload lands just short of
         // its end, and a recap the viewer went back to watch is not skipped
         // again.
-        if lastLoadRequest?.contentId != request.contentId {
+        let previousContentId = lastLoadRequest?.contentId
+        let isSwitchingContent = previousContentId != nil && previousContentId != request.contentId
+        if previousContentId != request.contentId {
             skipPrompts.forEach { $0.reset() }
             resetBufferingQuality()
             autoSkippedRecapKeys = []
@@ -6615,6 +6740,15 @@ class PlayerViewModel {
         // holding it and a later teardown would report the offline item's
         // position against the stale session.
         let shouldFinalizeCurrentSession = finalizeCurrentSession || request.offlineDownloadId != nil
+        // Silence and pause the outgoing item immediately when switching to a
+        // different title instead of letting audio/video keep running while
+        // the old server session stops.
+        var disposedAetherForReplacement = false
+        if isSwitchingContent {
+            disposeAetherPlayback(forReplacement: true)
+            disposedAetherForReplacement = true
+            isPlaying = false
+        }
         // From here until this task exits, its catch is the only handler for
         // a load failure — see `handleAetherFailure`.
         freshLoadOwnsFailureHandling = true
@@ -6623,9 +6757,33 @@ class PlayerViewModel {
             // The load holds speed tests off from here, before its start
             // request registers it.
             self.syncSpeedTestHold()
+            // Overlap the incoming item's watch-detail read with the outgoing
+            // session's stop (when switching titles) and with the init-time
+            // settings refresh (on cold start). Same-item reloads skip the
+            // prefetch so they read fresh resume state after stop/progress.
+            // Capture the active auth owner, account/server scope, and cache
+            // invalidation token so a login replacement or scope switch away
+            // and back discards the prefetched detail.
+            let prefetchFence = WatchDetailPrefetchFence(
+                serverId: ServerRegistry.shared.activeServer?.id,
+                accountId: AuthService.shared.accountID,
+                owner: TokenStore.shared.ownerSnapshot,
+                cacheToken: ResponseCache.shared.writeToken,
+                cacheKey: CacheKey.itemWatchDetail(request.contentId, libraryId: request.libraryId)
+            )
+            let watchDetailPrefetch: Task<WatchDetail, Error>? =
+                request.offlineDownloadId == nil && previousContentId != request.contentId
+                ? Task {
+                    try await PrairieAPI.shared.watchDetail(
+                        contentId: request.contentId,
+                        libraryId: request.libraryId
+                    )
+                }
+                : nil
             var uncommittedPrepared: PreparedPlayback?
             var adoptedBufferingPlan = false
             defer {
+                watchDetailPrefetch?.cancel()
                 self.settleViewerQualityChange(qualityChange, adopted: false)
                 if self.freshLoadGeneration == currentFreshLoadGeneration {
                     // A reconnect handoff this load began but never installed.
@@ -6672,7 +6830,9 @@ class PlayerViewModel {
                   currentStreamLoadGeneration == self.streamLoadGeneration else { return }
 
             do {
-                self.disposeAetherPlayback(forReplacement: true)
+                if !disposedAetherForReplacement {
+                    self.disposeAetherPlayback(forReplacement: true)
+                }
                 guard !Task.isCancelled, !self.isDisposed else { return }
 
                 // The init kicked off `settingsRefreshTask` to fetch the
@@ -6747,6 +6907,8 @@ class PlayerViewModel {
                         probeEstimateKbps: probeEstimateKbps,
                         // A Restore this start displaced: its clear rides here.
                         learnedLimit: self.takeOwedBufferingLearnedLimitClear(),
+                        watchDetailPrefetch: watchDetailPrefetch,
+                        watchDetailPrefetchFence: prefetchFence,
                         timeout: origin == .userInitiated || origin == .resumeAfterEnd
                             ? nil : Self.autoplayStartSessionTimeout
                     )
@@ -6810,14 +6972,16 @@ class PlayerViewModel {
                 // server to resolve a next episode against.
                 if request.offlineDownloadId == nil {
                     DownloadManager.shared.noteEffectiveSubtitlePrefs(prepared.watchDetail)
-                    self.pushNowPlayingArtwork(contentId: prepared.watchDetail.contentId)
-                    // The panel still describes the successor being loaded.
-                    // Fetch its following episode only once it has a picture,
-                    // otherwise the visible Play Now target can jump again.
+                    // Defer artwork, Next Up, and On Deck catalog fetches until
+                    // first frame so they do not contend with stream startup.
                     if !self.isNextUpTransitioning {
-                        self.loadNextUpCandidate(for: prepared.watchDetail)
-                        self.loadNextUpOnDeckItems(for: prepared.watchDetail)
+                        self.pendingStartupCatalogDetail = prepared.watchDetail
+                    } else {
+                        self.pendingStartupCatalogDetail = nil
+                        self.pushNowPlayingArtwork(contentId: prepared.watchDetail.contentId)
                     }
+                } else {
+                    self.pendingStartupCatalogDetail = nil
                 }
                 // The session and Next Up setup above reset these for a new item.
                 if let carriedViewerChoices { self.viewerChoices = carriedViewerChoices }
@@ -6832,6 +6996,7 @@ class PlayerViewModel {
                 self.duration = session.durationSeconds ?? prepared.selectedVersion.duration ?? 0
                 self.currentTime = self.movieTime(for: session)
                 self.applyMarkerTimeline(PlayerMarkerTimeline(version: prepared.selectedVersion))
+                self.onPrairieControlStateChange?()
 
                 guard let streamRequest = await self.makeStreamRequest(
                     session: session,
@@ -6971,12 +7136,22 @@ class PlayerViewModel {
     /// `BeginFreshLoadError.startSessionTimeout` for the caller's catch block.
     /// If the surrounding `freshLoadTask` itself is cancelled (e.g. user
     /// navigated away), we propagate the cancellation unchanged.
+    private struct WatchDetailPrefetchFence: Equatable, Sendable {
+        let serverId: String?
+        let accountId: String?
+        let owner: CredentialOwnerSnapshot
+        let cacheToken: UInt64
+        let cacheKey: String
+    }
+
     private func runStartSession(
         request: LoadRequest,
         resumePosition: Double?,
         allowNearEndResume: Bool,
         probeEstimateKbps: Int?,
         learnedLimit: String?,
+        watchDetailPrefetch: Task<WatchDetail, Error>? = nil,
+        watchDetailPrefetchFence: WatchDetailPrefetchFence? = nil,
         timeout: TimeInterval?
     ) async throws -> PreparedPlayback {
         let initialSubtitlePreferences: PlaybackSessionBridge.InitialProtocolV3SubtitlePreferences? = {
@@ -7011,7 +7186,31 @@ class PlayerViewModel {
         }
         let bufferingQualityMode = settings.bufferingQualityMode
         let startSession = { [sessionBridge] () async throws -> PreparedPlayback in
-            try await sessionBridge.startSession(
+            let prefetchedDetail: WatchDetail?
+            if let watchDetailPrefetch {
+                let candidate = try? await withTaskCancellationHandler {
+                    try await watchDetailPrefetch.value
+                } onCancel: {
+                    watchDetailPrefetch.cancel()
+                }
+                let fenceMatches: Bool = await MainActor.run {
+                    guard let fence = watchDetailPrefetchFence else { return true }
+                    return ServerRegistry.shared.activeServer?.id == fence.serverId
+                        && AuthService.shared.accountID == fence.accountId
+                        && TokenStore.shared.ownerSnapshot == fence.owner
+                        && !ResponseCache.shared.wasInvalidated(fence.cacheKey, after: fence.cacheToken)
+                }
+                if let candidate,
+                   fenceMatches,
+                   candidate.contentId == request.contentId {
+                    prefetchedDetail = candidate
+                } else {
+                    prefetchedDetail = nil
+                }
+            } else {
+                prefetchedDetail = nil
+            }
+            return try await sessionBridge.startSession(
                 contentId: request.contentId,
                 libraryId: request.libraryId,
                 preferredFileId: request.preferredFileId,
@@ -7030,7 +7229,8 @@ class PlayerViewModel {
                 learnedLimit: learnedLimit,
                 allowAlternateVersions: request.allowAlternateVersions,
                 pinsVersion: request.pinsVersion,
-                startsAtFirstPart: request.startsAtFirstPart
+                startsAtFirstPart: request.startsAtFirstPart,
+                prefetchedWatchDetail: prefetchedDetail
             )
         }
         guard let timeout else {
@@ -7145,6 +7345,7 @@ class PlayerViewModel {
                     duration: 6
                 )
             }
+            onPrairieControlStateChange?()
         case .recovery:
             let logMessage = MediaLogRedactor.sanitize(diagnosticMessage)
             Self.logger.warning(
@@ -7162,6 +7363,7 @@ class PlayerViewModel {
                 tone: .warning,
                 duration: 6
             )
+            onPrairieControlStateChange?()
         case .reconnect:
             guard reconnectCycle.isActive else {
                 // The start was answered with a plan, so the reconnect is
@@ -7268,6 +7470,7 @@ class PlayerViewModel {
         errorIsRetryable = retryable
         isLoading = false
         isPlaying = false
+        onPrairieControlStateChange?()
     }
 
     @discardableResult
@@ -9994,6 +10197,10 @@ class PlayerViewModel {
     }
 
     func toggleControls() {
+        if keepsControlsPinned {
+            pinControlsVisible()
+            return
+        }
         // A tap aimed at a button can land beside it. Just after a tap brought
         // the controls up, another keeps them and restarts the auto-hide,
         // unless a scrub or an open sheet has suspended it.
@@ -11736,15 +11943,18 @@ class PlayerViewModel {
     /// When a tap last brought the controls up.
     @ObservationIgnored private var controlsRevealedByTapAt: ContinuousClock.Instant?
 
+    /// When true (for example during iPhone Duo half-open tabletop playback or
+    /// while a player sheet/drawer is open), transport interactions such as
+    /// play/pause or scrubbing keep `showControls` pinned instead of re-arming
+    /// the auto-hide timer.
+    @ObservationIgnored var keepsControlsPinned = false
+
     private func scheduleHideControls() {
-        // The HUD pins its host visible (`pinControlsVisible` in `openHUD`).
-        // Actions taken from inside it — track selection, remote play/pause —
+        // The HUD (or a pinned posture/sheet) keeps its host visible.
+        // Actions taken while pinned — track selection, play/pause, scrubbing —
         // funnel through here and must not re-arm the auto-hide out from
-        // under the open HUD: on tvOS the hide swaps the press-capture sink
-        // in beneath it, splitting remote presses across two owners.
-        // `closeHUD()` calls back in after clearing the flag, which restores
-        // the normal auto-hide lifecycle.
-        if isHUDPresented {
+        // under the visible deck or open HUD.
+        if isHUDPresented || keepsControlsPinned {
             pinControlsVisible()
             return
         }
@@ -11841,10 +12051,10 @@ extension PlayerViewModel {
     /// its temporary profile alive. This uses the same session transition as
     /// Next Up rather than dismissing and presenting another player view.
     @MainActor
-    func replacePrairieControlPlayback(_ request: PrairieControlPlaybackRequest) {
+    func replacePrairieControlPlayback(_ request: PrairieControlPlaybackRequest, titleHint: String? = nil) {
         guard !isDisposed, !isWatchPartyPlayback else { return }
         leaveShuffle()
-        title = ""
+        title = titleHint?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         metadata = .empty
         artworkPosterURLHint = nil
         artworkBackdropURLHint = nil
@@ -11859,6 +12069,7 @@ extension PlayerViewModel {
             resumePositionOverride: request.resumePosition,
             finalizeCurrentSession: true
         )
+        onPrairieControlStateChange?()
     }
 
     @MainActor
@@ -11988,8 +12199,8 @@ extension PlayerViewModel {
             sessionId: hasPreparedContent ? activePlaybackSessionId : nil,
             title: titleText.isEmpty ? "Loading" : titleText, // i18n-ignore: Remote Control state sent to the phone (D44)
             subtitle: subtitleText.isEmpty ? nil : subtitleText,
-            isPlaying: hasPreparedContent && isPlaying,
-            isLoading: isLoading,
+            isPlaying: hasPreparedContent && !isAwaitingFirstFrame && isPlaying,
+            isLoading: isAwaitingFirstFrame || isLoading,
             isBuffering: hasPreparedContent && isBuffering,
             currentTime: hasPreparedContent ? currentTime : 0,
             duration: hasPreparedContent ? duration : 0,
@@ -12683,7 +12894,8 @@ extension PlayerViewModel {
         let rules = withObservationTracking {
             HLSRenditionTextStyle.rules(
                 appearance: settings.effectiveSubtitleAppearance,
-                matchesSystemAppearance: settings.subtitleMatchesSystemAppearance
+                matchesSystemAppearance: settings.subtitleMatchesSystemAppearance,
+                brightnessPercent: activeSubtitleBrightness
             )
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.observeHLSRenditionTextStyle() }
