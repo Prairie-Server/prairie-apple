@@ -58,7 +58,7 @@ struct AccountSignInView: View {
             }
         }
         .prairieGroupedListStyle()
-        .navigationTitle(Text(.settingsSignInTitle))
+        .settingsPage(title: .settingsSignInTitle)
         .prairieNavigationTitleDisplayMode(.inline)
         .overlay {
             if model.isLoading && !model.hasLoaded { ProgressView() }

@@ -116,7 +116,7 @@ struct RecommendationsView: View {
             SidebarToggleButton(chromeScrollState: chromeScrollState)
 
             Text(.forYouRecommendations)
-                .font(.prairieTitle)
+                .rootPageTitleFont()
                 .foregroundColor(.prairieOnSurface)
                 .pageChromeBacking(
                     scrollState: chromeScrollState,
@@ -138,6 +138,7 @@ struct RecommendationsView: View {
             )
         }
         .clearsWindowControls()
+        .systemStatusBandHeaderRow()
         .padding(.horizontal, PrairieTheme.padding)
         .padding(.top, PrairieTheme.smallPadding)
         .padding(.bottom, PrairieTheme.smallPadding)

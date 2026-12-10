@@ -1126,6 +1126,8 @@ struct IOSHomeSectionsSettingsView: View {
         .prairiePageBackground()
         .navigationTitle(Text(.homeCustomizeHomeScreen))
         #if os(iOS)
+        // Settings pushes this page itself, so no shell route reserves its room.
+        .reservesOpenDuoNowPlayingCardRoom()
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .task {
