@@ -28,7 +28,7 @@ struct AccountsSettingsView: View {
             .listRowBackground(Color.prairieGroupedCell)
         }
         .settingsListChrome()
-        .navigationTitle(Text(.accountsTitle))
+        .settingsPage(title: .accountsTitle)
         .prairieNavigationTitleDisplayMode(.inline)
         .task(id: directory.accounts.map(\.id)) {
             directory.reload()
@@ -227,7 +227,7 @@ private struct AccountDetailView: View {
             }
         }
         .settingsListChrome()
-        .navigationTitle(Text(account?.username.map { LocalizedStringResource.verbatim($0) } ?? .settingsAccountsAccount))
+        .settingsPage(title: account?.username.map { LocalizedStringResource.verbatim($0) } ?? .settingsAccountsAccount)
         .prairieNavigationTitleDisplayMode(.inline)
         .onChange(of: account == nil) { _, gone in
             // Signed out from here: nothing left to show.

@@ -54,6 +54,8 @@ struct PlayerView: View {
     #if os(tvOS)
     /// The buffering prompt's buttons mirror in RTL; remote presses don't.
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let controlReceiver = TVControlReceiver.shared
     @State private var remoteIdentityNotice: RemotePlaybackIdentityManager.ActiveIdentity?
     @State private var isTimelinePreviewVisible = false
     @State private var timelineSelectionRequest: UUID?
@@ -338,6 +340,11 @@ struct PlayerView: View {
                     // shares the notice stack, in its top-trailing corner and
                     // below any notice.
                     #if os(tvOS)
+                    // Below PlayerNoticeStack so buffering recovery prompts and
+                    // identity notices remain visible during slow remote starts.
+                    remotePlaybackTransitionOverlay
+                    #endif
+                    #if os(tvOS)
                     // Below the player menu's panel while it is open, so the
                     // pill never covers its tabs.
                     PlayerNoticeStack(pillMinY: viewModel.isHUDPresented ? Self.playerMenuPanelBottom : PrairieTheme.safePadding) {
@@ -542,7 +549,7 @@ struct PlayerView: View {
         .onAppear {
             if let context = watchPartyContext {
                 #if os(iOS)
-                orientationCoordinator.activatePlayer()
+                orientationCoordinator.activatePlayer(owner: viewModel)
                 viewModel.playerPresentationDidAppear()
                 #endif
                 let adapter = WatchPartyPlaybackAdapter(player: viewModel)
@@ -558,7 +565,7 @@ struct PlayerView: View {
             // new one, and skip the load — the session never stopped.
             if let restored = PlayerPresentationRestoration.consumeAdoption(matching: contentId) {
                 viewModel = restored
-                orientationCoordinator.activatePlayer()
+                orientationCoordinator.activatePlayer(owner: restored)
                 restored.playerPresentationDidAppear()
                 bindPictureInPicture(to: restored)
                 return
@@ -573,7 +580,7 @@ struct PlayerView: View {
                 activeViewModel = viewModel
             }
             #if os(iOS)
-            orientationCoordinator.activatePlayer()
+            orientationCoordinator.activatePlayer(owner: activeViewModel)
             activeViewModel.playerPresentationDidAppear()
             bindPictureInPicture(to: activeViewModel)
             #endif
@@ -621,7 +628,7 @@ struct PlayerView: View {
             TVControlReceiver.shared.unregisterPlayer(viewModel)
             #endif
             #if os(iOS)
-            orientationCoordinator.deactivatePlayer()
+            orientationCoordinator.deactivatePlayer(owner: viewModel)
             PlayerScreenBrightness.shared.restore()
             #endif
             #if os(tvOS)
@@ -771,11 +778,52 @@ struct PlayerView: View {
     }
     #endif
 
+    #if os(tvOS)
+    /// Active remote start/switch overlay when a phone is starting or switching
+    /// playback on this TV. Renders immediately (bypassing the 500ms stall
+    /// spinner delay) and dissolves as soon as the first frame renders.
+    private var activeRemoteTransition: TVRemotePlaybackTransition? {
+        guard viewModel.error == nil,
+              !viewModel.showNextUpScreen,
+              let transition = controlReceiver.remoteTransition else { return nil }
+        if transition.contentId == nil { return transition }
+        if transition.contentId != viewModel.currentRemoteContentId { return transition }
+        return viewModel.isAwaitingFirstFrame ? transition : nil
+    }
+
+    private var remotePlaybackTransitionOverlay: some View {
+        ZStack {
+            if let transition = activeRemoteTransition {
+                let verifiedIncomingTitle: String? = {
+                    guard let targetId = transition.contentId,
+                          targetId == viewModel.currentRemoteContentId else {
+                        return nil
+                    }
+                    return viewModel.title
+                }()
+                TVRemotePlaybackTransitionOverlay(
+                    transition: transition,
+                    verifiedIncomingTitle: verifiedIncomingTitle
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea()
+                .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: activeRemoteTransition != nil)
+        .allowsHitTesting(false)
+    }
+    #endif
+
     // MARK: - Loading spinner
 
-    /// Over playback only: the Next Up screen shows its own progress.
+    /// Over playback only: the Next Up screen shows its own progress. On tvOS
+    /// the remote playback transition overlay takes its place while active.
     private var isLoadingSpinnerActive: Bool {
-        viewModel.isWaitingToPlay && !viewModel.showNextUpScreen
+        #if os(tvOS)
+        if activeRemoteTransition != nil { return false }
+        #endif
+        return viewModel.isWaitingToPlay && !viewModel.showNextUpScreen
     }
 
     #if os(iOS)
@@ -1071,7 +1119,8 @@ private struct PlayerSubtitleLayer: View {
                 ? viewModel.liveSecondarySubtitleCues
                 : [],
             appearance: viewModel.settings.effectiveSubtitleAppearance,
-            subtitleSyncMs: viewModel.settings.subtitleSyncMs
+            subtitleSyncMs: viewModel.settings.subtitleSyncMs,
+            brightnessPercent: viewModel.activeSubtitleBrightness
         )
     }
 }
@@ -1273,15 +1322,16 @@ struct PlayerNextUpScreen: View {
                     .font(.callout)
                     .foregroundStyle(.white)
             } else {
-                Text(viewModel.nextUpScreenVideoEnded ? LocalizedStringResource.upNextEndOfPlayback : .upNextAlmostFinished)
+                Text(finishedHeadline)
                     .font(.headline)
                     .foregroundStyle(.white)
+                    .lineLimit(2)
             }
             actionRow(hasNextEpisode: viewModel.nextUpEpisode != nil, compact: compact)
             shuffleActionErrorText
             if viewModel.nextUpEpisode != nil {
                 if !compact { autoPlayFooter }
-            } else if !viewModel.isLoadingNextUpEpisode {
+            } else if !viewModel.isLoadingNextUpEpisode, let finishedMessage {
                 Text(finishedMessage)
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.62))
@@ -1399,13 +1449,16 @@ struct PlayerNextUpScreen: View {
 
     private var finishedContent: some View {
         VStack(alignment: isTV ? .leading : .center, spacing: panelSpacing) {
-            Text(viewModel.nextUpScreenVideoEnded ? LocalizedStringResource.upNextEndOfPlayback : .upNextAlmostFinished)
+            Text(finishedHeadline)
                 .font(.system(size: titleSize, weight: .bold))
                 .foregroundStyle(.white)
-            Text(finishedMessage)
-                .font(.system(size: bodySize, weight: .medium))
-                .foregroundStyle(.white.opacity(0.62))
-                .frame(maxWidth: 560, alignment: isTV ? .leading : .center)
+                .lineLimit(2)
+            if let finishedMessage {
+                Text(finishedMessage)
+                    .font(.system(size: bodySize, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.62))
+                    .frame(maxWidth: 560, alignment: isTV ? .leading : .center)
+            }
             actionRow(hasNextEpisode: false)
         }
     }
@@ -1740,11 +1793,10 @@ struct PlayerNextUpScreen: View {
 
     private var statusLabel: LocalizedStringResource {
         if viewModel.nextUpEpisode == nil && !viewModel.isLoadingNextUpEpisode {
-            return viewModel.nextUpScreenVideoEnded ? .upNextHeadingFinished : .upNextHeadingNothing
+            return viewModel.nextUpScreenVideoEnded || viewModel.nextUpFinishedTitle != nil
+                ? .upNextHeadingFinished : .upNextHeadingNothing
         }
         if viewModel.shuffleState != nil { return .upNextHeadingShuffle }
-        // An On Deck pick waits for Play Now, so it never reads as playing.
-        if viewModel.nextUpEpisode?.isFromOnDeck == true { return .upNextHeading }
         return viewModel.nextUpScreenVideoEnded ? .upNextHeadingEnded : .upNextHeading
     }
 
@@ -1752,7 +1804,16 @@ struct PlayerNextUpScreen: View {
         viewModel.shuffleState != nil ? .upNextPicking : .upNextFinding
     }
 
-    private var finishedMessage: LocalizedStringResource {
+    /// "You've finished Andor" after a finale or a movie; otherwise the
+    /// screen only says playback ended or is about to.
+    private var finishedHeadline: LocalizedStringResource {
+        if let title = viewModel.nextUpFinishedTitle {
+            return .upNextFinishedTitle(title)
+        }
+        return viewModel.nextUpScreenVideoEnded ? .upNextEndOfPlayback : .upNextAlmostFinished
+    }
+
+    private var finishedMessage: LocalizedStringResource? {
         if viewModel.shuffleState != nil {
             if viewModel.nextUpStartError != nil {
                 return .upNextStartPickFailed
@@ -1762,7 +1823,7 @@ struct PlayerNextUpScreen: View {
         return episodeFinishedMessage
     }
 
-    private var episodeFinishedMessage: LocalizedStringResource {
+    private var episodeFinishedMessage: LocalizedStringResource? {
         #if os(iOS)
         if viewModel.nextUpStartError != nil {
             return .upNextStartFailed
@@ -1770,7 +1831,7 @@ struct PlayerNextUpScreen: View {
         if viewModel.nextUpLookupError != nil {
             return .upNextLookupFailedAlone
         }
-        return .upNextNoNext
+        return viewModel.nextUpFinishedItemIsEpisode ? .upNextNoNext : nil
         #else
         if let startError = viewModel.nextUpStartError {
             return viewModel.nextUpCarouselItems.isEmpty
@@ -1779,6 +1840,9 @@ struct PlayerNextUpScreen: View {
         }
         if viewModel.nextUpLookupError != nil {
             return .upNextLookupFailed
+        }
+        if !viewModel.nextUpFinishedItemIsEpisode {
+            return viewModel.nextUpCarouselItems.isEmpty ? nil : .upNextPickFromOnDeck
         }
         if viewModel.nextUpCarouselItems.isEmpty {
             return .upNextNoNext
