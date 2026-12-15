@@ -439,6 +439,7 @@ enum ProfileAvatarResolver {
 
 /// ArtworkSurface sizes the macOS hero; the real theme is SwiftUI.
 enum PrairieTheme {
+    static let macSidebarMinWidth: CGFloat = 240
     static func macHeroHeight(forWindowHeight windowHeight: CGFloat) -> CGFloat {
         min(760, max(380, windowHeight * 0.66))
     }

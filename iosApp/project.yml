@@ -486,6 +486,11 @@ targets:
       - path: iosApp/WatchParty/WatchPartySocket.swift
       - path: iosApp/Shared/PrairieURLScheme.swift
       - path: iosApp/Components/Ratings/DisplayRating.swift
+      # ArtworkSurface reads macOS sizing values without linking the app UI.
+      - path: CI/NetworkingHostSupport/MacFeaturedHeroMetrics.swift
+      # Session stores reference the startup coordinator; the host keeps its
+      # network layer independent from app-wide startup/auth dependencies.
+      - path: CI/NetworkingHostSupport/StartupContentPrefetcherStub.swift
       # HTTPClient, APIv2Client and LocalRouteTrust refuse insecure redirects.
       - path: iosApp/Shared/InsecureRedirectGuard.swift
       # PlaybackProtocolV3Models sends the buffering-quality mode and plan summary.
