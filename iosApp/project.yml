@@ -423,6 +423,7 @@ targets:
           - SubtitleProvidersStore.swift
           - ServerIdentityResolver.swift
           - RequestsFeatureStore.swift
+          - SessionConfiguration.swift
           - LiveTVFeatureStore.swift
           - LAN/FramedJSONSession.swift
       - path: iosApp/Shared/SharedStorage.swift
