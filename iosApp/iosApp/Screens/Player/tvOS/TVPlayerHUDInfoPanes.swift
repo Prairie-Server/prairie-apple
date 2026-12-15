@@ -156,11 +156,7 @@ struct HUDStatsPane: View {
         ) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(Self.topAnchor)
-                PlaybackStatsPanel(
-                    stats: viewModel.playbackStats,
-                    usesTVTypography: true,
-                    usesTwoColumnLayout: true
-                )
+                tvPlaybackStatsPanel(stats: viewModel.playbackStats)
                 Color.clear.frame(height: 0).id(Self.bottomAnchor)
             }
         }

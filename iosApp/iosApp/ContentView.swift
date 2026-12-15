@@ -94,6 +94,21 @@ struct ContentView: View {
         return serverRegistry.activeServerId
     }
 
+    static var liveTVIsEnabled: Bool { LiveTVFeatureStore.shared.isEnabled }
+
+    static func liveTVChannelList() -> some View {
+        LiveTVChannelListView(viewModel: LiveTVChannelListViewModel())
+    }
+
+    static func liveTVPlayer(session: LivePlayerPresentation, onDismiss: @escaping () -> Void) -> some View {
+        LiveTVPlayerView(session: LiveTVPlayerSession(
+            sessionId: session.sessionId,
+            streamURL: session.streamURL,
+            title: session.title,
+            isHLS: session.isHLS
+        ), onDismiss: onDismiss)
+    }
+
     var firstRunServerList: some View {
         ConnectServerListView(router: router)
     }
@@ -104,6 +119,10 @@ struct ContentView: View {
         // to the same auth state. Re-key the routed subtree so profile, home,
         // library, focus, and modal state cannot survive from the old server.
         .id(authContentIdentity)
+        .task(id: router.authState == .authenticated) {
+            guard router.authState == .authenticated else { return }
+            await LiveTVFeatureStore.shared.refresh()
+        }
         // Moving between first-run screens (setup, sign-in, profiles)
         // crossfades instead of cutting, while the brand light stays put
         // behind them. Entering the app itself is not animated here.

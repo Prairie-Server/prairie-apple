@@ -475,12 +475,7 @@ struct MainTabView: View {
         #endif
         #if os(iOS)
         .fullScreenCover(item: $router.presentedLivePlayer) { session in
-            LiveTVPlayerView(session: LiveTVPlayerSession(
-                sessionId: session.sessionId,
-                streamURL: session.streamURL,
-                title: session.title,
-                isHLS: session.isHLS
-            )) {
+            ContentView.liveTVPlayer(session: session) {
                 router.presentedLivePlayer = nil
             }
         }
@@ -696,7 +691,7 @@ struct MainTabView: View {
 
     private var projectedDestinations: [MainTabDestination] {
         var destinations = mainTabDestinations(downloadsEnabled: DownloadManager.shared.showsDownloads)
-        if LiveTVFeatureStore.shared.isEnabled {
+        if ContentView.liveTVIsEnabled {
             destinations.append(.app(.liveTV))
         }
         return destinations
@@ -1037,7 +1032,7 @@ struct MainTabView: View {
             CalendarView()
 
         case .liveTV:
-            LiveTVChannelListView(viewModel: LiveTVChannelListViewModel())
+            ContentView.liveTVChannelList()
 
         case .downloads:
             DownloadStoreGate(onBack: { currentDestinationID = .app(.home) }) { DownloadsView() }

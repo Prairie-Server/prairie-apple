@@ -1,6 +1,11 @@
 #if os(tvOS)
 import SwiftUI
 
+@ViewBuilder
+func tvPlaybackStatsPanel(stats: PlaybackStats) -> some View {
+    PlaybackStatsPanel(stats: stats, usesTVTypography: true, usesTwoColumnLayout: true)
+}
+
 /// Infuse-style floating top-center HUD. A pill-tab header (Info / Video /
 /// Audio / Subtitles / Chapters) selects which content pane renders below.
 /// Drops on top of the video with no dimming backdrop so playback stays
