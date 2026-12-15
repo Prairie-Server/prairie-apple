@@ -113,7 +113,12 @@ final class SubtitleProvidersStore {
 @MainActor
 final class RequestsFeatureStore {
     static let shared = RequestsFeatureStore()
-    func reset() {}
+    var allowRequests = true
+    func permits(_ request: HTTPRequestIdentity) -> Bool {
+        _ = request
+        return allowRequests
+    }
+    func reset() { allowRequests = true }
     func refresh() async {}
 }
 
