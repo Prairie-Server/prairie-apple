@@ -94,6 +94,10 @@ struct ContentView: View {
         return serverRegistry.activeServerId
     }
 
+    var firstRunServerList: some View {
+        ConnectServerListView(router: router)
+    }
+
     private var presentedContent: some View {
         authContent
         // A server change is a hard data boundary even when both servers map

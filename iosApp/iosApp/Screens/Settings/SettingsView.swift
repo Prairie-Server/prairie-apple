@@ -1,5 +1,9 @@
 import SwiftUI
 
+struct QuickConnectDestination: View {
+    var body: some View { QuickConnectView() }
+}
+
 /// App settings screen.
 ///
 /// iOS: a searchable, inset-grouped overview in the system Settings idiom.

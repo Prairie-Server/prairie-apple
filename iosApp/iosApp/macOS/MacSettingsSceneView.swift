@@ -242,6 +242,12 @@ struct MacSettingsSceneView: View {
 
             Section {
                 NavigationLink {
+                    QuickConnectDestination()
+                } label: {
+                    Label("Quick Connect", systemImage: "qrcode")
+                }
+
+                NavigationLink {
                     AccountsSettingsView(originScene: scene)
                 } label: {
                     LabeledContent(.accountsTitle) {

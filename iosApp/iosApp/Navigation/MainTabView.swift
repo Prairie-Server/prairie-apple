@@ -341,6 +341,7 @@ struct MainTabView: View {
             Task { await loadVisibleLibraries(for: authority) }
         }
         .task { await prepareOfflineLaunch() }
+        .task { await LiveTVFeatureStore.shared.refresh() }
         #if os(iOS)
         // Cold-launch path for silent remote-control resume: scenePhase may
         // already be .active when the authenticated UI first appears, so the
@@ -471,6 +472,18 @@ struct MainTabView: View {
             ),
             controller: prairieControl
         )
+        #endif
+        #if os(iOS)
+        .fullScreenCover(item: $router.presentedLivePlayer) { session in
+            LiveTVPlayerView(session: LiveTVPlayerSession(
+                sessionId: session.sessionId,
+                streamURL: session.streamURL,
+                title: session.title,
+                isHLS: session.isHLS
+            )) {
+                router.presentedLivePlayer = nil
+            }
+        }
         #endif
         // Outside the presentation modifiers so presented covers (audio
         // player, video player) inherit the router — ErrorView requires
@@ -682,7 +695,11 @@ struct MainTabView: View {
     #endif
 
     private var projectedDestinations: [MainTabDestination] {
-        mainTabDestinations(downloadsEnabled: DownloadManager.shared.showsDownloads)
+        var destinations = mainTabDestinations(downloadsEnabled: DownloadManager.shared.showsDownloads)
+        if LiveTVFeatureStore.shared.isEnabled {
+            destinations.append(.app(.liveTV))
+        }
+        return destinations
     }
 
     /// Every destination reachable in the current shell.
@@ -1018,6 +1035,9 @@ struct MainTabView: View {
 
         case .calendar:
             CalendarView()
+
+        case .liveTV:
+            LiveTVChannelListView(viewModel: LiveTVChannelListViewModel())
 
         case .downloads:
             DownloadStoreGate(onBack: { currentDestinationID = .app(.home) }) { DownloadsView() }

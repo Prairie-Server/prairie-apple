@@ -16,7 +16,7 @@ extension ContentView {
             TVServerSetupView(router: router)
             #elseif os(iOS)
             NavigationStack {
-                ConnectServerListView(router: router)
+                firstRunServerList
             }
             #else
             ServerSetupView(router: router)
