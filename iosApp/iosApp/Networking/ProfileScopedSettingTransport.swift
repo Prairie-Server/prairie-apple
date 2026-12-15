@@ -77,3 +77,24 @@ final class PrairieSettingTransport: ProfileScopedSettingTransport, ScopedSettin
         try await api.deleteValue(key: key, scope: scope, requestIdentity: requestIdentity)
     }
 }
+
+// Compatibility names retained for Prairie's focused transport tests while
+// the stores share the common settings transport.
+typealias PrairieProfileScopedSettingTransport = PrairieSettingTransport
+typealias PrairieTitleArtTransport = PrairieSettingTransport
+typealias PrairieAdvisoryAgePreferenceTransport = PrairieSettingTransport
+typealias TitleArtTransport = ScopedSettingTransport
+
+extension ProfileScopedSettingTransport {
+    func effectiveValue(requestIdentity: HTTPRequestIdentity) async throws -> EffectiveSettingValuesResponse {
+        try await effectiveValues(keys: [.catalogShowAdvisoryAge], requestIdentity: requestIdentity)
+    }
+
+    func putValue(_ enabled: Bool, requestIdentity: HTTPRequestIdentity) async throws {
+        try await putProfileValue(
+            key: .catalogShowAdvisoryAge,
+            value: .bool(enabled),
+            requestIdentity: requestIdentity
+        )
+    }
+}

@@ -288,6 +288,10 @@ enum PrairieMediaType {
         series.contains(normalized(type))
     }
 
+    static func isSeason(_ type: String) -> Bool {
+        ["season", "seasons"].contains(normalized(type))
+    }
+
     static func isMovieLibrary(_ type: String) -> Bool {
         movies.contains(normalized(type))
     }
