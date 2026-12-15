@@ -153,6 +153,10 @@ struct ContentView: View {
         #if os(iOS)
         .environment(prairieControl)
         .modifier(RemotePlaybackRoutingModifier(router: router, prairieControl: prairieControl))
+        .modifier(MetadataCurationHost(router: router, inDetail: false))
+        .onReceive(NotificationCenter.default.publisher(for: .metadataItemDidChange)) { note in
+            if let event = note.object as? MetadataItemChangeEvent { router.applyMetadataChange(event) }
+        }
         #endif
         .environmentObject(overlayPrefs)
         .preferredColorScheme(.dark)
