@@ -75,6 +75,11 @@ packages:
   SwiftLibass:
     url: https://github.com/mihai8804858/swift-libass
     exactVersion: 1.5.0
+  ViewInspector:
+    url: https://github.com/nalexn/ViewInspector
+    # 0.10.5 supports iOS 27's view tree (Xcode 27) and fixes the
+    # `.visionOS(.v2)` manifest that kept this on 0.10.3.
+    exactVersion: 0.10.5
   Nuke:
     url: https://github.com/kean/Nuke
     from: "13.2.3"
