@@ -16,8 +16,8 @@ struct SubtitleSettingsView: View {
     var body: some View {
         List {
             profileBackedSection
-            if AICapabilities.shared.metadataEnabled {
-                metadataLanguageSection
+            if AICapabilities.shared.showsMetadataSettings {
+                metadataLanguageSection.disabled(!AICapabilities.shared.metadataEnabled)
             }
             if viewModel.prefs.hasHeldChanges {
                 HeldSettingChangesSection(
@@ -64,7 +64,7 @@ struct SubtitleSettingsView: View {
                 .foregroundStyle(Color.prairieSecondaryText)
         } footer: {
             Text(.settingsMetadataLanguageNote)
-                .foregroundStyle(Color.prairieSecondaryText)
+                .settingsFooterStyle()
         }
         .disabled(viewModel.prefs.serverUpgradeRequired)
         .listRowBackground(Color.prairieGroupedCell)
@@ -139,7 +139,7 @@ struct SubtitleSettingsView: View {
                     saveStateView(state)
                 }
             }
-            .foregroundStyle(Color.prairieSecondaryText)
+            .settingsFooterStyle()
         }
         .disabled(viewModel.prefs.serverUpgradeRequired || viewModel.subtitleMatchesSystemAppearance)
         .listRowBackground(Color.prairieGroupedCell)
@@ -168,7 +168,7 @@ struct SubtitleSettingsView: View {
                     || (viewModel.offersSubtitleBrightness && viewModel.subtitleBrightness.isLowLegibilityRisk)
             ) {
                 Text(.settingsSubtitlesLowLegibility)
-                    .foregroundStyle(Color.prairieError)
+                    .settingsFooterStyle(.prairieError)
             }
         }
         .listRowBackground(Color.prairieGroupedCell)
@@ -211,7 +211,7 @@ struct SubtitleSettingsView: View {
                     Text(.settingsSubtitlesAuthoredStyle)
                 }
             }
-            .foregroundStyle(Color.prairieSecondaryText)
+            .settingsFooterStyle()
         }
         .listRowBackground(Color.prairieGroupedCell)
 
@@ -360,7 +360,7 @@ struct SubtitleSettingsView: View {
                 }
                 Text(.settingsSubtitlesBrightnessFooter)
             }
-            .foregroundStyle(Color.prairieSecondaryText)
+            .settingsFooterStyle()
         }
         .listRowBackground(Color.prairieGroupedCell)
         .disabled(manualEditingDisabled)

@@ -74,7 +74,8 @@ struct PrairieControlTargetPickerView: View {
     }
 
     private var foundList: some View {
-        List(displayedTargets) { target in
+        let targets = displayedTargets
+        return List(targets) { target in
             Button {
                 if let request {
                     if let onStartPlay {
@@ -99,26 +100,26 @@ struct PrairieControlTargetPickerView: View {
                         .background(Circle().fill(Color.prairieChromeRestingFill))
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(target.name).font(.headline)
-                        if target.transport == .sealed, pairingKeys.key(for: target) == nil {
-                            Text(.remotePickerScanPairing)
-                                .font(.subheadline)
-                                .foregroundStyle(Color.prairieSecondaryText)
-                        } else if request != nil, target.protocolVersion < 2 {
-                            Text(.castPickerUpdateTv)
-                                .font(.subheadline)
-                                .foregroundStyle(Color.prairieSecondaryText)
-                        } else if target.isPlaying {
-                            Text(.castPickerPlayingNow)
-                                .font(.subheadline)
-                                .foregroundStyle(Color.prairiePrimary)
-                        } else if let serverName = target.serverName {
-                            (target.targetsActiveServer
-                             ? Text(serverName)
-                             : Text(.castPickerTemporaryServer))
-                                .font(.subheadline)
-                                .foregroundStyle(Color.prairieSecondaryText)
+                        HStack {
+                            Text(target.pickerTitle).font(.headline)
+                            if let suffix = target.distinguishingSuffix(in: targets) {
+                                Text(verbatim: suffix)
+                                    .font(.subheadline.monospaced())
+                                    .foregroundStyle(Color.prairieSecondaryText)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
                         }
+                        let status = statusText(for: target)
+                        HStack(spacing: 4) {
+                            if let label = target.deviceLabel {
+                                Text(verbatim: label)
+                                if status != nil { Text(verbatim: "·") }
+                            }
+                            status
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(Color.prairieSecondaryText)
                     }
 
                     Spacer()
@@ -142,6 +143,16 @@ struct PrairieControlTargetPickerView: View {
             }
         }
         .scrollContentBackground(.hidden)
+    }
+
+    private func statusText(for target: PrairieControlTarget) -> Text? {
+        if target.transport == .sealed, pairingKeys.key(for: target) == nil {
+            return Text(.remotePickerScanPairing)
+        }
+        if request != nil, target.protocolVersion < 2 { return Text(.castPickerUpdateTv) }
+        if target.isPlaying { return Text(.castPickerPlayingNow).foregroundStyle(Color.prairiePrimary) }
+        guard let serverName = target.serverName else { return nil }
+        return target.targetsActiveServer ? Text(verbatim: serverName) : Text(.castPickerTemporaryServer)
     }
 
     private var displayedTargets: [PrairieControlTarget] {

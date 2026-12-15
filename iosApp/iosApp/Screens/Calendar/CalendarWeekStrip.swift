@@ -244,7 +244,7 @@ private struct CalendarRichDayCell: View {
                         RoundedRectangle(cornerRadius: 11, style: .continuous)
                             .strokeBorder(
                                 isToday && !isSelected
-                                    ? Color.prairieOnSurface.opacity(0.45)
+                                    ? Color.prairieTertiaryText
                                     : Color.clear,
                                 lineWidth: 1.5
                             )

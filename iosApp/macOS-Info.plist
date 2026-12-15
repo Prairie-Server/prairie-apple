@@ -24,6 +24,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>org.prairieserver.prairie</string>
+				<string>prairie</string>
 			</array>
 		</dict>
 	</array>

@@ -7,6 +7,10 @@ struct GeneralSettingsView: View {
     @State private var launchPreferences = ProfileLaunchPreferences.shared
     @StateObject private var advisoryAgePreference = AdvisoryAgePreferenceStore.shared
     @State private var appLanguage = AppLanguagePreferences.shared
+    #if os(macOS)
+    @Environment(AppRouter.self) private var router
+    @State private var navPrefs = AppNavPreferences.shared
+    #endif
 
     var body: some View {
         List {
@@ -17,6 +21,11 @@ struct GeneralSettingsView: View {
             if advisoryAgePreference.isSupported {
                 advisoryAgeSection
             }
+            #if os(macOS)
+            if router.authState == .authenticated, AccountScope.current?.profileId != nil {
+                extraFeaturesSection
+            }
+            #endif
         }
         .settingsListChrome()
         .settingsPage(title: .settingsGeneral)
@@ -97,13 +106,15 @@ struct GeneralSettingsView: View {
             )
             .foregroundStyle(Color.prairieOnSurface)
             .tint(.prairieSwitchOn)
-            .disabled(advisoryAgePreference.isSaving)
+            .disabled(!advisoryAgePreference.canEdit)
         } header: {
             Text(.settingsGeneralRatingsHeader)
                 .foregroundStyle(Color.prairieSecondaryText)
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(.settingsGeneralShowAdvisoryAgeFooter)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let writeError = advisoryAgePreference.writeError {
                     Text(verbatim: writeError)
                 }
@@ -112,5 +123,34 @@ struct GeneralSettingsView: View {
         }
         .listRowBackground(Color.prairieGroupedCell)
     }
+
+    #if os(macOS)
+    private var extraFeaturesSection: some View {
+        Section {
+            Toggle(.settingsExperimentalWatchParty, isOn: Binding(
+                get: { WatchPartyEntry.isEnabled }, set: WatchPartyEntry.setEnabled
+            ))
+            .foregroundStyle(Color.prairieOnSurface)
+            .tint(.prairieSwitchOn)
+            .help(Text(.settingsExperimentalWatchPartySubtitle))
+            Toggle(
+                .settingsExperimentalShowAudiobooks,
+                isOn: Binding(
+                    get: { navPrefs.showAudiobooks },
+                    set: { navPrefs.setShowAudiobooks($0) }
+                )
+            )
+            .foregroundStyle(Color.prairieOnSurface)
+            .tint(.prairieSwitchOn)
+        } header: {
+            Text(.settingsExperimentalExtraFeatures)
+                .foregroundStyle(Color.prairieSecondaryText)
+        } footer: {
+            Text(.settingsExperimentalShowAudiobooksSubtitle)
+                .foregroundStyle(Color.prairieSecondaryText)
+        }
+        .listRowBackground(Color.prairieGroupedCell)
+    }
+    #endif
 }
 #endif

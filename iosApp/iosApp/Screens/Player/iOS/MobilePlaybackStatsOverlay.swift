@@ -18,9 +18,16 @@ import SwiftUI
 ///   (settings sheet → Stats), which is why there is no dismiss control.
 struct MobilePlaybackStatsOverlay: View {
     let stats: PlaybackStats
-
     /// Clears the control overlay's top strip so the two never collide.
-    private static let topInset: CGFloat = 60
+    var topInset: CGFloat = defaultTopInset
+
+    /// One row of 44pt buttons below the controls' 16pt top padding.
+    static let defaultTopInset: CGFloat = 60
+
+    /// Sits 8pt below the strip, which wraps onto two rows in portrait.
+    static func topInset(belowStripEndingAt stripBottom: CGFloat) -> CGFloat {
+        max(defaultTopInset, stripBottom + 8)
+    }
 
     var body: some View {
         // Side by side when the phone is wide enough (landscape), stacked with
@@ -30,7 +37,7 @@ struct MobilePlaybackStatsOverlay: View {
             plate(stacked: true)
         }
         .padding(.leading, 16)
-        .padding(.top, Self.topInset)
+        .padding(.top, topInset)
         .frame(
             maxWidth: .infinity,
             maxHeight: .infinity,

@@ -11,15 +11,15 @@ struct ServerUnreachablePill: View {
             Image(systemName: ConnectionMonitor.shared.isDeviceOnline
                 ? "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90"
                 : "wifi.slash")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.prairieOnSurface)
+                .prairieScaledFont(size: 12, weight: .semibold, relativeTo: .caption)
+                .foregroundStyle(Color.prairieOnSurface)
 
             Text(ConnectionMonitor.shared.isDeviceOnline
                 ? "Can't reach server — showing cached content"
                 : "You're offline — showing cached content")
                 .font(.prairieCaption)
                 .fontWeight(.semibold)
-                .foregroundColor(.prairieOnSurface)
+                .foregroundStyle(Color.prairieOnSurface)
         }
         .statusPillChrome()
         .accessibilityElement(children: .combine)
@@ -33,11 +33,7 @@ extension View {
         self
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            #if os(iOS)
-            .background(Color(white: 0.10), in: Capsule())
-            #else
-            .background(.ultraThinMaterial, in: Capsule())
-            #endif
+            .prairieGlass(in: Capsule())
             .overlay {
                 Capsule()
                     .stroke(Color.white.opacity(0.14), lineWidth: 0.8)

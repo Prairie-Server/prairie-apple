@@ -1,6 +1,6 @@
 //
 //  SubtitleSearchMenu.swift
-//  Prairie (iOS + tvOS)
+//  Prairie (iOS, tvOS, and macOS)
 //
 //  In-player external subtitle search (OpenSubtitles / SubDL / Subsource via
 //  prairie-server). Android/web parity: pick a language (the profile's preferred
@@ -27,7 +27,6 @@
 
 import SwiftUI
 
-#if !os(macOS)
 struct SubtitleSearchMenu: View {
     let viewModel: PlayerViewModel
     let onDismiss: () -> Void
@@ -901,4 +900,3 @@ struct SubtitleLanguageChoices {
 
     private static let sortedCatalogs = LocaleKeyedCache<[Entry]>()
 }
-#endif

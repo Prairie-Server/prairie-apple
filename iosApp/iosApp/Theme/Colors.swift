@@ -56,14 +56,26 @@ extension Color {
     /// Storage-breakdown movies color (Prairie rose).
     static let prairieBrandRed = Color(hex: "#FB7185")
 
-    /// Error red (#B00020)
+    /// Quietest label/caption ink — primary at 45% opacity.
+    static let prairieTertiaryText = prairieOnSurface.opacity(0.45)
+
+    /// Destructive/error container fill (#B00020)
     static let prairieError = Color(hex: "#B00020")
+
+    /// Focused destructive fill on Apple TV (#D22F3F)
+    static let prairieErrorFocused = Color(hex: "#D22F3F")
 
     /// Success green
     static let prairieSuccess = Color.green
 
+    /// Canonical emerald watched checkmark badge shared across all card types.
+    static let prairieWatchedBadge = Color(.sRGB, red: 0, green: 0.737, blue: 0.49)
+
     /// Warning amber (ratings stars)
     static let prairieWarning = Color(hex: "#FFC107")
+
+    /// Informational status tint (subtitle sync, notices).
+    static let prairieInfoInk = requestSky
 
     // MARK: - Skyline chrome (guide §4)
 
@@ -139,13 +151,18 @@ extension Color {
     /// Unfilled stars in a rating track.
     static let prairieRatingStarOutline = Color(hex: "#8B8F99")
 
+    /// Dark glyph ink placed over bright pills (rating Done, focused buttons).
+    static let prairieDarkInk = Color(hex: "#0B0D12")
+
+    /// Fallback hero backdrop tint when artwork has not loaded yet.
+    static let prairieDefaultHeroTint = Color(red: 0.04, green: 0.12, blue: 0.14)
+
+    /// Base dark charcoal behind missing-artwork placeholders.
+    static let prairieArtworkPlaceholder = Color(hex: "#16171C")
+
     #if os(macOS)
     /// Mac page canvas: one flat charcoal behind every signed-in page.
     static let prairiePageCanvas = Color(hex: "#1A1A1C")
-
-    /// Mac sidebar surface, a shade darker than the page canvas so the two
-    /// regions read as separate without a border.
-    static let prairieSidebarCanvas = Color(hex: "#121214")
     #else
     /// Signed-in iOS page canvas behind `PrairiePageBackdrop`'s washes.
     static let prairiePageCanvas = Color(hex: "#111111")
