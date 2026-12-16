@@ -1,5 +1,17 @@
 import Foundation
 
+/// Settings-contract tracing normally shares the app's session coordinator.
+/// The FFmpeg-free networking host only needs the trace hook.
+enum SessionConfiguration {
+    static func trace(_ event: String) { _ = event }
+}
+
+/// The networking host excludes the SwiftUI preset catalog. API tests still
+/// need PrairieAPI's fallback symbol when the server catalog is unavailable.
+extension ProfileAvatarCatalog {
+    static var legacyCategories: [Category] { [] }
+}
+
 extension Notification.Name {
     static let prairieSessionExpired = Notification.Name("prairieSessionExpired")
     static let prairieProfileVerificationRequired = Notification.Name("prairieProfileVerificationRequired")
