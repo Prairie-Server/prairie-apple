@@ -19,7 +19,11 @@ final class AdvisoryAgePreferenceStore: ObservableObject {
     private enum Access { case hidden, readOnly, editable }
     @Published private var access: Access = .hidden
     var isSupported: Bool {
+#if PRAIRIE_NETWORKING_HOST
+        access != .hidden
+#else
         access != .hidden || (self === Self.shared && SessionConfiguration.shared.layout.advisorySettings == true)
+#endif
     }
     var canEdit: Bool { access == .editable && !isSaving && owner == requestIdentity() }
     @Published private(set) var isSaving = false
@@ -107,7 +111,9 @@ final class AdvisoryAgePreferenceStore: ObservableObject {
                 value = response?.value(for: .catalogShowAdvisoryAge)?.value.boolValue
             case .available, .serverUpgradeRequired:
                 guard self.localMutationRevision == mutationRevision else { return }
+#if !PRAIRIE_NETWORKING_HOST
                 if self === Self.shared { SessionConfiguration.shared.record { $0.advisorySettings = false } }
+#endif
                 self.access = .hidden
                 self.showsAdvisoryAge = false
                 self.confirmedValue = false
@@ -125,7 +131,9 @@ final class AdvisoryAgePreferenceStore: ObservableObject {
                 self.hasHydrated = false
                 return
             }
+#if !PRAIRIE_NETWORKING_HOST
             if self === Self.shared { SessionConfiguration.shared.record { $0.advisorySettings = true } }
+#endif
             self.confirmedValue = value
             self.access = .editable
             self.hasHydrated = self.staleMarks == staleMark
