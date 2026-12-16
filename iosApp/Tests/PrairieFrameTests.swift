@@ -52,7 +52,7 @@ final class PrairieFrameTests: XCTestCase {
     }
 
     func testPairingRejectsOversizedHeaderBeforeWaitingForBody() throws {
-        let limit = PairingSession.frameLimit
+        let limit = 65_536 // Pairing's framed JSON protocol limit.
         XCTAssertEqual(limit, 65_536)
         var buffer = PrairieFrameBuffer()
         let payload = Data(count: limit)

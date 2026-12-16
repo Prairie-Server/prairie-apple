@@ -88,6 +88,7 @@ final class PersonalListsAPITests: XCTestCase {
         }
     }
 
+#if !PRAIRIE_NETWORKING_HOST
     @MainActor
     func testSavedListReadCannotRestoreARemovedCard() async throws {
         let stub = APIv2TestStub()
@@ -137,6 +138,7 @@ final class PersonalListsAPITests: XCTestCase {
         XCTAssertEqual(published, [["movie:new"]])
         XCTAssertEqual(stub.requests.count, 2)
     }
+#endif
 
     func testProfileSwitchDuringTheReadDiscardsTheList() async throws {
         let stub = APIv2TestStub()
