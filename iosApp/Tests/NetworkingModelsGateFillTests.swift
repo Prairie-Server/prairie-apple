@@ -382,9 +382,8 @@ final class NetworkingModelsGateFillTests: XCTestCase {
           ]
         }
         """#)
-        XCTAssertEqual(index.letter(at: 1), "A")
-        XCTAssertEqual(index.letter(at: 2), "B")
-        XCTAssertNil(index.letter(at: -1))
+        XCTAssertEqual(index.runs[0].letter, "A")
+        XCTAssertEqual(index.runs[1].letter, "B")
         XCTAssertEqual(index.position(of: "B"), 2)
         XCTAssertNil(index.position(of: "Z"))
     }

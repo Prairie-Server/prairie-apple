@@ -132,9 +132,11 @@ final class NetworkingSessionGateFillTests: XCTestCase {
         let access = await store.getAccessToken()
         XCTAssertEqual(access, "access-2")
 
-        let loadedRefused = await store.signOutInactiveAccount(second.localAccountId, onServer: serverA)
+        let secondAccount = try XCTUnwrap(accounts.account(second.localAccountId, onServer: serverA))
+        let loadedRefused = await store.signOutInactiveAccount(secondAccount)
         XCTAssertFalse(loadedRefused.durable, "the loaded account is not an inactive one")
-        let removed = await store.signOutInactiveAccount(firstId, onServer: serverA)
+        let firstAccount = try XCTUnwrap(accounts.account(firstId, onServer: serverA))
+        let removed = await store.signOutInactiveAccount(firstAccount)
         XCTAssertTrue(removed.durable)
         XCTAssertEqual(removed.localAccountId, firstId)
     }
@@ -147,7 +149,8 @@ final class NetworkingSessionGateFillTests: XCTestCase {
         let switched = await store.switchActiveAccount(localAccountId: second.localAccountId)
         XCTAssertTrue(switched)
         memory.failWrites = true
-        let result = await store.signOutInactiveAccount(firstId, onServer: serverA)
+        let firstAccount = try XCTUnwrap(accounts.account(firstId, onServer: serverA))
+        let result = await store.signOutInactiveAccount(firstAccount)
         XCTAssertFalse(result.durable)
     }
 
