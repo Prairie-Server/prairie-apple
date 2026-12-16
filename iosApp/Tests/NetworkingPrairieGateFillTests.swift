@@ -407,19 +407,25 @@ final class NetworkingPrairieRegistryGateFillTests: XCTestCase {
 
     private func makeRegistry(
         persistenceOverride: (([ServerEntry], String?) -> Bool)? = nil,
-        httpClient: HTTPClient = .shared
+        httpClient: HTTPClient = .shared,
+        tokenStore: TokenStore = .shared
     ) -> ServerRegistry {
         ServerRegistry(
             defaults: defaults,
             keychain: keychain,
             launchPreferences: launchPreferences,
             persistenceOverride: persistenceOverride,
-            httpClient: httpClient
+            httpClient: httpClient,
+            tokenStore: tokenStore
         )
     }
 
-    private func pairingInstallation(serverId: String, origin: String) async throws -> TokenStore.PairingInstallation {
-        let store = TokenStore(
+    private func pairingInstallation(
+        serverId: String,
+        origin: String,
+        tokenStore: TokenStore? = nil
+    ) async throws -> TokenStore.PairingInstallation {
+        let store = tokenStore ?? TokenStore(
             keychain: keychain,
             defaults: defaults,
             accounts: AccountStore(keychain: keychain, defaults: defaults)
@@ -513,8 +519,13 @@ final class NetworkingPrairieRegistryGateFillTests: XCTestCase {
     }
 
     func testGatedCommitSwitchSucceedsWithLiveLease() async throws {
-        let httpClient = HTTPClient()
-        let registry = makeRegistry(httpClient: httpClient)
+        let tokenStore = TokenStore(
+            keychain: keychain,
+            defaults: defaults,
+            accounts: AccountStore(keychain: keychain, defaults: defaults)
+        )
+        let httpClient = HTTPClient(tokenStore: tokenStore)
+        let registry = makeRegistry(httpClient: httpClient, tokenStore: tokenStore)
         let id = ServerRegistry.serverId(for: "https://live-lease.example")
         registry.addOrUpdate(ServerEntry(
             id: id, url: "https://live-lease.example", fetchedName: "Live",
@@ -524,7 +535,11 @@ final class NetworkingPrairieRegistryGateFillTests: XCTestCase {
             XCTFail("expected identity transition lease")
             return
         }
-        let installation = try? await pairingInstallation(serverId: id, origin: "https://live-lease.example")
+        let installation = try? await pairingInstallation(
+            serverId: id,
+            origin: "https://live-lease.example",
+            tokenStore: tokenStore
+        )
         guard let installation else {
             await httpClient.endIdentityTransition(lease)
             XCTFail("expected pairing installation")
