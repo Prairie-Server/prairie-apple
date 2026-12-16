@@ -135,6 +135,7 @@ final class AccountSessionPersistenceTests: XCTestCase {
         XCTAssertEqual(current?.accessToken, "accepted")
     }
 
+#if !PRAIRIE_NETWORKING_HOST
     @MainActor
     func testPairingRegistryObserversCanReadCommittedAccountOnAnotherThread() async throws {
         let h = try await lifecycleHarness()
@@ -308,6 +309,8 @@ final class AccountSessionPersistenceTests: XCTestCase {
             XCTAssertEqual(auth?.profileToken, "proof")
         }
     }
+
+#endif
 
     private func restarted(_ keychain: SharedKeychain, _ defaults: SharedDefaults) async -> TokenStore {
         let store = TokenStore(keychain: keychain, defaults: defaults)
@@ -754,6 +757,7 @@ final class AccountSessionPersistenceTests: XCTestCase {
         XCTAssertEqual(access, "setup")
     }
 
+#if !PRAIRIE_NETWORKING_HOST
     @MainActor
     func testSignOutAfterLocalCleanupRejectsReplacementEvenWhenInactive() async throws {
         let h = try await lifecycleHarness()
@@ -771,6 +775,8 @@ final class AccountSessionPersistenceTests: XCTestCase {
         let current = await h.store.signOutInactiveAccount(saved)
         XCTAssertTrue(current.durable)
     }
+
+#endif
 
     func testDelayedSignOutCannotRemoveANewerLoginToTheSameAccount() async throws {
         let (store, keys, defaults, accounts) = try await harness()
