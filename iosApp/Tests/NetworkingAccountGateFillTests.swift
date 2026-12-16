@@ -542,6 +542,30 @@ final class NetworkingAccountGateFillTests: XCTestCase {
     }
 
     @MainActor
+    func testAccountRemovalFenceWaitsForEveryRemoval() {
+        let serverId = tag()
+        let accountId = UUID().uuidString
+        let identity = HTTPRequestIdentity(
+            serverId: serverId,
+            serverURL: "https://\(serverId).example",
+            profileId: "default",
+            clientFamily: "test",
+            localAccountId: accountId
+        )
+
+        XCTAssertTrue(AccountLocalData.permitsWrite(identity))
+        let first = AccountLocalData.beginRemoval(serverId: serverId, localAccountId: accountId)
+        let second = AccountLocalData.beginRemoval(serverId: serverId, localAccountId: accountId)
+        XCTAssertFalse(AccountLocalData.permitsWrite(identity))
+
+        AccountLocalData.endRemoval(first)
+        XCTAssertFalse(AccountLocalData.permitsWrite(identity))
+        AccountLocalData.endRemoval(second)
+        AccountLocalData.endRemoval(second)
+        XCTAssertTrue(AccountLocalData.permitsWrite(identity))
+    }
+
+    @MainActor
     func testPurgeRemovesOnlyTheAccountsKeysAndOptionallyLegacyOnes() throws {
         let serverId = tag()
         let account = UUID().uuidString, other = UUID().uuidString
