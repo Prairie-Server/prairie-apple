@@ -2,8 +2,21 @@ import Foundation
 
 /// Settings-contract tracing normally shares the app's session coordinator.
 /// The FFmpeg-free networking host only needs the trace hook.
-enum SessionConfiguration {
+@MainActor
+final class SessionConfiguration {
+    static let shared = SessionConfiguration()
+    var generation: UInt64 = 0
+    var owner: HTTPRequestIdentity?
+
     static func trace(_ event: String) { _ = event }
+
+    func invalidateSettings(
+        keys: Set<SettingKey> = [],
+        afterGap: Bool = false,
+        accessChanged: Bool = false
+    ) {
+        _ = (keys, afterGap, accessChanged)
+    }
 }
 
 /// The networking host excludes the SwiftUI preset catalog. API tests still
