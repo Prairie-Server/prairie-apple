@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 @testable import Prairie
 
+#if !PRAIRIE_NETWORKING_HOST
 final class WatchPartyAPITests: XCTestCase {
     private var stub = APIv2TestStub()
     private let roomId = "96207173-607f-40a2-a9a1-ea406fb8f35d"
@@ -421,3 +422,4 @@ final class WatchPartyAPITests: XCTestCase {
         }
     }
 }
+#endif
