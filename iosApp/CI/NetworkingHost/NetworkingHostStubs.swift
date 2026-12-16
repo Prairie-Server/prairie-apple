@@ -25,7 +25,7 @@ final class SessionConfiguration {
     func record(_ change: (inout Layout) -> Void) { change(&layout) }
     func seed() {}
 
-    static func trace(_ event: String) { _ = event }
+    nonisolated static func trace(_ event: String) { _ = event }
 
     func invalidateSettings(
         keys: Set<SettingKey> = [],
