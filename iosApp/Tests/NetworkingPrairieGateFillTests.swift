@@ -415,8 +415,8 @@ final class NetworkingPrairieRegistryGateFillTests: XCTestCase {
             keychain: keychain,
             launchPreferences: launchPreferences,
             persistenceOverride: persistenceOverride,
-            httpClient: httpClient,
-            tokenStore: tokenStore
+            tokenStore: tokenStore,
+            httpClient: httpClient
         )
     }
 
