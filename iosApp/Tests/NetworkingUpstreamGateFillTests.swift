@@ -932,7 +932,6 @@ final class NetworkingUpstreamGateFillTests: XCTestCase {
         )
         await preferences.refresh()
         XCTAssertEqual(preferences.syncState, .unavailable)
-        _ = TitleArtPreferences.activeRequestIdentity()
     }
 
     func testBrandingLoaderReadsTheServersBrandingByExplicitURL() async throws {

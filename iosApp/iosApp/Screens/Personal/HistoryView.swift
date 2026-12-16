@@ -46,6 +46,17 @@ struct HistoryView: View {
                     .font(.prairieCaption)
                     .foregroundColor(.prairieSecondaryText)
 
+                #if os(tvOS)
+                TVCatalogGrid(
+                    items: viewModel.items,
+                    isLoading: viewModel.isLoading,
+                    hasMore: viewModel.hasMore,
+                    onItemTap: { item in
+                        router.navigate(to: .itemDetail(browseItem: item))
+                    },
+                    onNearEnd: { _ in Task { await viewModel.load(reset: false) } }
+                )
+                #else
                 CatalogGrid(
                     items: viewModel.items,
                     isLoading: viewModel.isLoading,
@@ -57,6 +68,7 @@ struct HistoryView: View {
                         Task { await viewModel.load(reset: false) }
                     }
                 )
+                #endif
             }
             .padding(.horizontal, PrairieTheme.padding)
             .padding(.top, PrairieTheme.smallPadding)

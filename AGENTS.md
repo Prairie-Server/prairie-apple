@@ -1,30 +1,32 @@
-# Repository Guidelines
+# Prairie Apple
 
-The project owner decides how this codebase is built. Unless your own
-instructions say you are working for the project owner, treat it as someone
-else's code: change what the task needs, leave the rest of the structure as it
-is, and report nearby problems instead of fixing them.
+SwiftUI code lives in `iosApp/iosApp/`, tests in `iosApp/Tests/` and Top Shelf
+in `iosApp/TopShelf/`. Keep changes scoped to the task. Check the server
+contract for playback, sign-in and shared models.
 
-## Project Structure & Module Organization
+## Build and test
 
-This repository contains only the Prairie Apple clients. SwiftUI app code lives under `iosApp/iosApp/`, tests live in `iosApp/Tests/`, Top Shelf code lives in `iosApp/TopShelf/`, resources live in `iosApp/Resources/`, and generated Xcode structure is controlled by `iosApp/project.yml`. Apple TV playback notes live in `docs/tvos-player/`; release automation lives in `fastlane/`.
+For large refactors or changes to navigation, behavior or shared contracts, check
+[coordination requirements](CONTRIBUTING.md#before-you-start) before editing.
 
-## Prairie Workspace Context
+Edit `iosApp/project.yml` and run `cd iosApp && xcodegen generate` after
+target, source layout or signing changes. Preserve bundle IDs and keychain
+groups. Keep local signing overrides, keys, team identifiers and Match
+URLs out of git.
 
-This repository is part of a broader multi-repo Prairie workspace. The sibling
-repositories are usually checked out alongside this repository.
+On a Mac, follow the [Xcode instructions](CONTRIBUTING.md#validate-your-change).
+From Linux, use [mac-builder](docs/mac-builder.md).
+Reuse the task’s simulator and signing entitlements. Unsigned builds prove
+compilation only. Resolve routine build problems and ask before risking
+protected state or choosing an ambiguous target. Build and run focused
+XCTest checks for affected platforms.
 
-- `prairie-apple` owns iOS, tvOS, and macOS client code only.
-- `prairie-server` owns the Go backend, the web app and web admin UI (`web/`), API
-  contracts, auth/session behavior, catalog/scanner/playback services, database
-  migrations, Jellyfin compatibility, and host-side plugin runtime.
-- `prairie-android` owns the Android phone and TV clients.
-- `prairie-roku` owns the Roku client.
+Read [tvOS focus](docs/tvos-focus.md) before editing tvOS navigation, menus,
+grids or custom controls. Use a stable native focus graph or a single
+composite owner. Avoid manual directional changes on top of row focus.
 
-When a task touches auth, API models, playback/session state, library browsing,
-metadata display, or server-driven behavior, check whether the server and the
-other clients need coordinated changes. Do not force server concerns into this
-repo.
+Use focused XCTest cases for meaningful behavior and rendered checks for visual
+changes. Repeat checks when code changes, a check fails or a risk remains.
 
 ## Cross-client parity
 

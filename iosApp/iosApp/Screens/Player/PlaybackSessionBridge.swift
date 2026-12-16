@@ -707,18 +707,7 @@ actor PlaybackSessionBridge {
     /// Commits the server decision only after Aether's load epoch commits.
     /// Returns false when a newer transition or teardown already won.
     func commitPendingProtocolV3Transition(_ prepared: PreparedPlayback) -> Bool {
-        guard let pending = pendingProtocolV3Transition,
-              pending.candidateSessionId == prepared.session.sessionId,
-              pending.candidatePlanId == prepared.protocolV3?.plan.planId,
-              sessionId == pending.candidateSessionId,
-              activeProtocolV3?.plan.planId == pending.candidatePlanId else {
-            return false
-        }
-        pendingProtocolV3Transition = nil
-        if let priorSessionId = pending.priorSessionId,
-           priorSessionId != pending.candidateSessionId {
-            stopStaleSession(priorSessionId)
-        }
+        guard let pending = adoptPendingTransition(for: prepared) else { return false }
         if let event = pending.commitEvent, let activeProtocolV3 {
             // Route telemetry is best-effort and must not make this actor
             // reentrant between committing the candidate and returning the
@@ -775,19 +764,25 @@ actor PlaybackSessionBridge {
     func promotePendingProtocolV3TransitionForRecovery(
         _ prepared: PreparedPlayback
     ) -> Bool {
+        adoptPendingTransition(for: prepared) != nil
+    }
+
+    /// Both commit and recovery retire the prior session. Only a successful
+    /// playback commit may publish the candidate's route telemetry.
+    private func adoptPendingTransition(for prepared: PreparedPlayback) -> PendingProtocolV3Transition? {
         guard let pending = pendingProtocolV3Transition,
               pending.candidateSessionId == prepared.session.sessionId,
               pending.candidatePlanId == prepared.protocolV3?.plan.planId,
               sessionId == pending.candidateSessionId,
               activeProtocolV3?.plan.planId == pending.candidatePlanId else {
-            return false
+            return nil
         }
         pendingProtocolV3Transition = nil
         if let priorSessionId = pending.priorSessionId,
            priorSessionId != pending.candidateSessionId {
             stopStaleSession(priorSessionId)
         }
-        return true
+        return pending
     }
 
     /// Restores the last committed bridge state after an invalid URL,
@@ -884,6 +879,7 @@ actor PlaybackSessionBridge {
         learnedLimit: String? = nil,
         // `false` for a Watch Party room: its exact source and position.
         allowAlternateVersions: Bool? = nil,
+        watchPartyPreparation: WatchPartyPreparation? = nil,
         // The viewer picked `preferredFileId` in a version picker.
         pinsVersion: Bool = false,
         startsAtFirstPart: Bool = false,
@@ -1024,6 +1020,7 @@ actor PlaybackSessionBridge {
             probeEstimateKbps: probeEstimateKbps,
             learnedLimit: learnedLimit,
             allowAlternateVersions: start.keepsVersion ? false : allowAlternateVersions,
+            watchPartyPreparation: watchPartyPreparation,
             fixedSource: allowAlternateVersions == false
         )
     }
@@ -1191,6 +1188,7 @@ actor PlaybackSessionBridge {
         probeEstimateKbps: Int? = nil,
         learnedLimit: String? = nil,
         allowAlternateVersions: Bool? = nil,
+        watchPartyPreparation: WatchPartyPreparation? = nil,
         fixedSource: Bool = false
     ) async throws -> PreparedPlayback {
         let resolvedSubtitleCombinedIndex = subtitleCombinedIndex ?? subtitleTrackIndex.flatMap {
@@ -1212,6 +1210,7 @@ actor PlaybackSessionBridge {
             probeEstimateKbps: probeEstimateKbps,
             learnedLimit: learnedLimit,
             allowAlternateVersions: allowAlternateVersions,
+            watchPartyPreparation: watchPartyPreparation,
             fixedSource: fixedSource
         )
         return adoptProtocolV3Start(staged, watchDetail: watchDetail)
@@ -1244,6 +1243,7 @@ actor PlaybackSessionBridge {
         probeEstimateKbps: Int?,
         learnedLimit: String?,
         allowAlternateVersions: Bool?,
+        watchPartyPreparation: WatchPartyPreparation?,
         fixedSource: Bool
     ) async throws -> StagedProtocolV3Start {
         let snapshot = ApplePlaybackV3Capabilities.snapshot()
@@ -1299,6 +1299,7 @@ actor PlaybackSessionBridge {
                 clientCapabilities: snapshot.capabilities,
                 clientPlaybackContext: snapshot.context,
                 allowAlternateVersions: allowAlternateVersions,
+                watchPartyPreparation: watchPartyPreparation,
                 bandwidthEstimateSource: buffering.bandwidthEstimateSource,
                 learnedLimit: buffering.learnedLimit
             )

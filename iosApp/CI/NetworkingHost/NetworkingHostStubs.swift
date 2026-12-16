@@ -1,5 +1,47 @@
 import Foundation
 
+/// Settings-contract tracing normally shares the app's session coordinator.
+/// The FFmpeg-free networking host only needs the trace hook.
+@MainActor
+final class SessionConfiguration {
+    static let shared = SessionConfiguration()
+    var generation: UInt64 = 0
+    var owner: HTTPRequestIdentity?
+
+    struct Layout {
+        var requests: Bool?
+        var shuffle: [String]?
+        var metadataSettings: Bool?
+        var collectionGroups: Bool?
+        var ratings: Set<String>?
+        var downloads: DownloadCapability.Access?
+        var subtitleSearch: Bool?
+        var themeSettings: Bool?
+        var watchParty: Bool?
+        var advisorySettings: Bool?
+    }
+    var layout = Layout()
+
+    func record(_ change: (inout Layout) -> Void) { change(&layout) }
+    func seed() {}
+
+    nonisolated static func trace(_ event: String) { _ = event }
+
+    func invalidateSettings(
+        keys: Set<SettingKey> = [],
+        afterGap: Bool = false,
+        accessChanged: Bool = false
+    ) {
+        _ = (keys, afterGap, accessChanged)
+    }
+}
+
+/// The networking host excludes the SwiftUI preset catalog. API tests still
+/// need PrairieAPI's fallback symbol when the server catalog is unavailable.
+extension ProfileAvatarCatalog {
+    static var legacyCategories: [Category] { [] }
+}
+
 extension Notification.Name {
     static let prairieSessionExpired = Notification.Name("prairieSessionExpired")
     static let prairieProfileVerificationRequired = Notification.Name("prairieProfileVerificationRequired")
@@ -113,7 +155,12 @@ final class SubtitleProvidersStore {
 @MainActor
 final class RequestsFeatureStore {
     static let shared = RequestsFeatureStore()
-    func reset() {}
+    var allowRequests = true
+    func permits(_ request: HTTPRequestIdentity) -> Bool {
+        _ = request
+        return allowRequests
+    }
+    func reset() { allowRequests = true }
     func refresh() async {}
 }
 
@@ -439,6 +486,7 @@ enum ProfileAvatarResolver {
 
 /// ArtworkSurface sizes the macOS hero; the real theme is SwiftUI.
 enum PrairieTheme {
+    static let macSidebarMinWidth: CGFloat = 240
     static func macHeroHeight(forWindowHeight windowHeight: CGFloat) -> CGFloat {
         min(760, max(380, windowHeight * 0.66))
     }

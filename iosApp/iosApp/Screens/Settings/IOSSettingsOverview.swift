@@ -18,7 +18,6 @@ struct IOSSettingsOverview: View {
     @State private var showsSignInTV = false
     @State private var accountSignIn = AccountSignInModel.live()
     @Environment(\.locale) private var locale
-    @Environment(\.systemStatusBand) private var systemStatusBand
 
     var body: some View {
         List {
@@ -80,11 +79,9 @@ struct IOSSettingsOverview: View {
         .prairieGroupedListStyle()
         .prairieScrollContentBackgroundHidden()
         .scrollDismissesKeyboard(.interactively)
-        // The open iPhone Duo sets its own narrower column (`settingsPage`).
-        .frame(maxWidth: systemStatusBand == nil ? 760 : nil)
         .frame(maxWidth: .infinity)
         .background(Color.prairieBackground.ignoresSafeArea())
-        .settingsPage(title: .settingsTitle, isOverview: true)
+        .settingsPage(title: .settingsTitle)
         .prairieNavigationTitleDisplayMode(.large)
         .prairieToolbarColorSchemeDark()
         .onAppear(perform: navPrefs.refresh)
@@ -162,7 +159,7 @@ struct IOSSettingsOverview: View {
 
                 if matchesDownloads {
                     NavigationLink {
-                        DownloadsSettingsView()
+                        DownloadStoreGate { DownloadsSettingsView() }
                     } label: {
                         SettingsOverviewRow(
                             title: .settingsDownloadsTitle,
@@ -408,7 +405,7 @@ struct IOSSettingsOverview: View {
     }
 
     private var matchesDownloads: Bool {
-        DownloadManager.shared.downloadsEnabled
+        DownloadManager.shared.showsDownloads
             && matches(.settingsSearchIosTermsDownloads, "downloads", "offline", "quality", "cleanup", "storage")
     }
 

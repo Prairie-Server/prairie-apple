@@ -167,20 +167,26 @@ extension SettingKey {
     /// The cellular quality pair (iPhone and iPad), resolution first like the
     /// main pair. Kept out of ``playerReadSettings``: the pair arrived in
     /// manifest revision 20, and a batch fails as a whole on a key the server
-    /// does not define, so it is read in a batch of its own once the server
-    /// reports that revision. Written at the same scope as the main pair.
+    /// does not define, so it is read apart from it, in the revision-gated
+    /// batch, once the server reports that revision. Written at the same
+    /// scope as the main pair.
     static let playerCellularQualitySettings: [SettingKey] = [
         .playbackCellularPreferredQuality,
         .playbackCellularMaxBitrateKbps,
     ]
 
-    /// `playback.buffering_quality_mode`, read in a batch of its own like the
-    /// cellular pair: it arrived in manifest revision 23.
+    /// `playback.buffering_quality_mode`, read in a batch of its own: it
+    /// arrived in manifest revision 23.
     static let playerBufferingQualitySettings: [SettingKey] = [.playbackBufferingQualityMode]
 
     /// `playback.subtitle_brightness`, read in a rev-32 gated batch of its own
     /// so servers older than revision 32 never reject `playerReadSettings`.
     static let playerSubtitleBrightnessSettings: [SettingKey] = [.playbackSubtitleBrightness]
+
+    /// `playback.next_up_enabled` (Show Next Up Off), read in the
+    /// revision-gated batch with the cellular pair once the server reports
+    /// ``SettingKey/nextUpEnabledRevision``.
+    static let playerNextUpSettings: [SettingKey] = [.playbackNextUpEnabled]
 }
 
 /// A Playback setting the profile can hold as well as this device, so the
@@ -212,7 +218,8 @@ enum ProfileBackedPlaybackSetting: CaseIterable {
         case .introSkipMode: return [.playbackIntroSkipMode]
         case .autoSkipCredits: return [.playbackAutoSkipCredits]
         case .autoPlayNext: return [.playbackAutoPlayNext]
-        case .nextUpPrompt: return [.playbackNextUpPromptSeconds]
+        // One picker: the timing and Off are written and cleared together.
+        case .nextUpPrompt: return [.playbackNextUpPromptSeconds] + SettingKey.playerNextUpSettings
         }
     }
 }
@@ -234,6 +241,7 @@ private extension SettingKey {
     static var autoSkipRecap: SettingKey { .playbackAutoSkipRecap }
     static var autoPlayNext: SettingKey { .playbackAutoPlayNext }
     static var nextUpPromptSeconds: SettingKey { .playbackNextUpPromptSeconds }
+    static var nextUpEnabled: SettingKey { .playbackNextUpEnabled }
     static var subtitleAppearance: SettingKey { .playbackSubtitleAppearance }
     static var subtitleBrightness: SettingKey { .playbackSubtitleBrightness }
     static var hdrEnabled: SettingKey { .playerHdrEnabled }
@@ -266,11 +274,8 @@ final class PlayerSettings {
     /// 20 Mbps in ``ApplePlaybackQuality``). A stored id would silently change
     /// meaning depending on which table read it back; a stored pair says what
     /// it means and each table interprets it rather than owning it.
-    private(set) var preferredQualityResolution: String {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(preferredQualityResolution, forKey: Self.cacheKey(Keys.preferredQuality))
-        }
+    private(set) var preferredQualityResolution: String = "auto" {
+        didSet { cache(preferredQualityResolution, for: Keys.preferredQuality) }
     }
 
     /// The bandwidth half of the quality preference; nil is uncapped.
@@ -363,11 +368,8 @@ final class PlayerSettings {
     /// hotspot, or in Low Data Mode (where ``lowDataMaxBitrateKbps`` caps the
     /// bitrate further). On a server older than manifest revision 20 the pair
     /// is kept on this device only, and still applied.
-    private(set) var cellularQualityResolution: String {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(cellularQualityResolution, forKey: Self.cacheKey(Keys.cellularPreferredQuality))
-        }
+    private(set) var cellularQualityResolution: String = "auto" {
+        didSet { cache(cellularQualityResolution, for: Keys.cellularPreferredQuality) }
     }
 
     /// The bandwidth half of the cellular pair; nil is uncapped.
@@ -415,11 +417,8 @@ final class PlayerSettings {
         }
     }
 
-    private(set) var audioLanguage: String {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(audioLanguage, forKey: Self.cacheKey(Keys.audioLanguage))
-        }
+    private(set) var audioLanguage: String = "" {
+        didSet { cache(audioLanguage, for: Keys.audioLanguage) }
     }
 
     /// Deployment-observed choices returned with the effective audio setting.
@@ -427,11 +426,8 @@ final class PlayerSettings {
     private(set) var audioLanguageSuggestions: [String] = []
 
     /// What the player does when an intro starts — `playback.intro_skip_mode`.
-    private(set) var introSkipMode: IntroSkipMode {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(introSkipMode.wireValue, forKey: Self.cacheKey(Keys.introSkipMode))
-        }
+    private(set) var introSkipMode: IntroSkipMode = .default {
+        didSet { cache(introSkipMode.wireValue, for: Keys.introSkipMode) }
     }
 
     /// The deprecated `playback.auto_skip_intro`, projected from
@@ -441,54 +437,36 @@ final class PlayerSettings {
     /// What the player does on Auto when playback keeps buffering —
     /// `playback.buffering_quality_mode`. On a server without the setting it
     /// is the contract default (see ``serverLacksBufferingQualityMode``).
-    private(set) var bufferingQualityMode: BufferingQualityMode {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(bufferingQualityMode.wireValue, forKey: Self.cacheKey(Keys.bufferingQualityMode))
-        }
+    private(set) var bufferingQualityMode: BufferingQualityMode = .default {
+        didSet { cache(bufferingQualityMode.wireValue, for: Keys.bufferingQualityMode) }
     }
 
-    private(set) var autoSkipCredits: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(autoSkipCredits, forKey: Self.cacheKey(Keys.autoSkipCredits))
-        }
+    private(set) var autoSkipCredits: Bool = false {
+        didSet { cache(autoSkipCredits, for: Keys.autoSkipCredits) }
     }
 
     /// `playback.auto_skip_recap`, followed from the effective settings read.
     /// Read only: Apple has no player setting for it.
-    private(set) var autoSkipRecap: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(autoSkipRecap, forKey: Self.cacheKey(Keys.autoSkipRecap))
-        }
+    private(set) var autoSkipRecap: Bool = false {
+        didSet { cache(autoSkipRecap, for: Keys.autoSkipRecap) }
     }
 
-    private(set) var hdrEnabled: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(hdrEnabled, forKey: Self.cacheKey(Keys.hdrEnabled))
-        }
+    private(set) var hdrEnabled: Bool = true {
+        didSet { cache(hdrEnabled, for: Keys.hdrEnabled) }
     }
 
     /// When off, Dolby Vision sources with a compatible base layer play as
     /// plain HDR10/HLG instead. Profile 5 has no such base layer and always
     /// plays in Dolby Vision.
-    private(set) var dolbyVisionEnabled: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(dolbyVisionEnabled, forKey: Self.cacheKey(Keys.dolbyVisionEnabled))
-        }
+    private(set) var dolbyVisionEnabled: Bool = true {
+        didSet { cache(dolbyVisionEnabled, for: Keys.dolbyVisionEnabled) }
     }
 
     /// Retained as the cross-client buffering preference. Aether owns the
     /// cache implementation; the adapter maps this preference without
     /// constructing a Prairie source cache.
-    private(set) var seekCacheEnabled: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(seekCacheEnabled, forKey: Self.cacheKey(Keys.seekCacheEnabled))
-        }
+    private(set) var seekCacheEnabled: Bool = true {
+        didSet { cache(seekCacheEnabled, for: Keys.seekCacheEnabled) }
     }
 
     /// Device-local: when true, codecs Aether cannot stream-copy (TrueHD,
@@ -500,11 +478,8 @@ final class PlayerSettings {
     /// fact about the room rather than a preference that should follow the
     /// profile onto a phone. Default on, which is the bridge the previous
     /// engine always used.
-    private(set) var losslessAudioEnabled: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(losslessAudioEnabled, forKey: Self.cacheKey(Keys.losslessAudioEnabled))
-        }
+    private(set) var losslessAudioEnabled: Bool = true {
+        didSet { cache(losslessAudioEnabled, for: Keys.losslessAudioEnabled) }
     }
 
     /// Device-local: when true, video playback keeps running as the app leaves
@@ -517,14 +492,8 @@ final class PlayerSettings {
     /// device, not a preference that should follow the profile onto a TV.
     /// Default on, which is Aether's own default. Audiobooks are unaffected —
     /// their controller never reads this and always keeps playing.
-    private(set) var backgroundPlaybackEnabled: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(
-                backgroundPlaybackEnabled,
-                forKey: Self.cacheKey(Keys.backgroundPlaybackEnabled)
-            )
-        }
+    private(set) var backgroundPlaybackEnabled: Bool = true {
+        didSet { cache(backgroundPlaybackEnabled, for: Keys.backgroundPlaybackEnabled) }
     }
 
     /// Device-local: how far ahead of the playhead Aether may buffer.
@@ -532,11 +501,8 @@ final class PlayerSettings {
     /// Never synced to the server, and deliberately not a contract key — see
     /// ``BufferAheadMode``. Default ``BufferAheadMode/automatic``, which keeps
     /// the historical behaviour of deriving the window from ``seekCacheEnabled``.
-    private(set) var bufferAhead: BufferAheadMode {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(bufferAhead.rawValue, forKey: Self.cacheKey(Keys.bufferAhead))
-        }
+    private(set) var bufferAhead: BufferAheadMode = .automatic {
+        didSet { cache(bufferAhead.rawValue, for: Keys.bufferAhead) }
     }
 
     /// Device-local: which deinterlacer runs on interlaced sources.
@@ -544,11 +510,8 @@ final class PlayerSettings {
     /// Never synced to the server, and deliberately not a contract key — see
     /// ``DeinterlacePreference``. Default ``DeinterlacePreference/automatic``,
     /// which is Aether's own default, so nothing changes until a user picks.
-    private(set) var deinterlaceMode: DeinterlacePreference {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(deinterlaceMode.rawValue, forKey: Self.cacheKey(Keys.deinterlaceMode))
-        }
+    private(set) var deinterlaceMode: DeinterlacePreference = .automatic {
+        didSet { cache(deinterlaceMode.rawValue, for: Keys.deinterlaceMode) }
     }
 
     /// Device-local: whether TrueHD Atmos and DTS:X tracks keep their heights.
@@ -563,11 +526,8 @@ final class PlayerSettings {
     /// Never synced to the server: what this device plays into is a fact about
     /// the room or the headphones, not the profile. Default on. Ignored and
     /// hidden while ``AetherObjectAudioPolicy/isAvailable`` is false.
-    private(set) var trueHDAtmosEnabled: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(trueHDAtmosEnabled, forKey: Self.cacheKey(Keys.trueHDAtmosEnabled))
-        }
+    private(set) var trueHDAtmosEnabled: Bool = true {
+        didSet { cache(trueHDAtmosEnabled, for: Keys.trueHDAtmosEnabled) }
     }
 
     /// Device-local: the hardware deinterlacer's output cadence.
@@ -576,62 +536,32 @@ final class PlayerSettings {
     /// ``DeinterlaceFieldRatePreference``. Default
     /// ``DeinterlaceFieldRatePreference/fullMotion``, which is Aether's own
     /// default.
-    private(set) var deinterlaceFieldRate: DeinterlaceFieldRatePreference {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(
-                deinterlaceFieldRate.rawValue,
-                forKey: Self.cacheKey(Keys.deinterlaceFieldRate)
-            )
-        }
+    private(set) var deinterlaceFieldRate: DeinterlaceFieldRatePreference = .fullMotion {
+        didSet { cache(deinterlaceFieldRate.rawValue, for: Keys.deinterlaceFieldRate) }
     }
 
     /// This device's own appearance (`profile_device`), used while
     /// ``subtitleUsesDeviceAppearanceOverride`` is on.
-    private(set) var deviceSubtitleAppearance: SubtitleAppearance {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(
-                deviceSubtitleAppearance.sanitized().jsonString,
-                forKey: Self.cacheKey(Keys.subtitleAppearance)
-            )
-        }
+    private(set) var deviceSubtitleAppearance: SubtitleAppearance = .default {
+        didSet { cache(deviceSubtitleAppearance.sanitized().jsonString, for: Keys.subtitleAppearance) }
     }
 
     /// The profile's appearance (or the contract default), which every device
     /// of the profile uses unless it keeps its own.
-    private var inheritedSubtitleAppearance: SubtitleAppearance {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(
-                inheritedSubtitleAppearance.sanitized().jsonString,
-                forKey: Self.cacheKey(Keys.inheritedSubtitleAppearance)
-            )
-        }
+    private var inheritedSubtitleAppearance: SubtitleAppearance = .default {
+        didSet { cache(inheritedSubtitleAppearance.sanitized().jsonString, for: Keys.inheritedSubtitleAppearance) }
     }
 
-    private(set) var subtitleUsesDeviceAppearanceOverride: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(
-                subtitleUsesDeviceAppearanceOverride,
-                forKey: Self.cacheKey(Keys.subtitleUsesDeviceAppearanceOverride)
-            )
-        }
+    private(set) var subtitleUsesDeviceAppearanceOverride: Bool = false {
+        didSet { cache(subtitleUsesDeviceAppearanceOverride, for: Keys.subtitleUsesDeviceAppearanceOverride) }
     }
 
     /// Device-local: when true, subtitle styling mirrors the system's
     /// Subtitles & Captioning accessibility preferences instead of the
     /// Prairie appearance. Never synced to the server — it is inherently
     /// about *this* device's accessibility configuration.
-    private(set) var subtitleMatchesSystemAppearance: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(
-                subtitleMatchesSystemAppearance,
-                forKey: Self.cacheKey(Keys.subtitleMatchesSystemAppearance)
-            )
-        }
+    private(set) var subtitleMatchesSystemAppearance: Bool = false {
+        didSet { cache(subtitleMatchesSystemAppearance, for: Keys.subtitleMatchesSystemAppearance) }
     }
 
     /// Latest mapping of the system caption preferences. Refreshed when
@@ -659,40 +589,22 @@ final class PlayerSettings {
 
     /// This device's own subtitle brightness (`profile_device`), used while
     /// ``subtitleUsesDeviceBrightnessOverride`` is on.
-    private(set) var deviceSubtitleBrightness: SubtitleBrightness {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(
-                deviceSubtitleBrightness.sanitized().jsonString,
-                forKey: Self.cacheKey(Keys.subtitleBrightness)
-            )
-        }
+    private(set) var deviceSubtitleBrightness: SubtitleBrightness = .default {
+        didSet { cache(deviceSubtitleBrightness.sanitized().jsonString, for: Keys.subtitleBrightness) }
     }
 
     /// The profile's subtitle brightness (or the contract default), which every
     /// device of the profile uses unless it keeps its own.
-    private var inheritedSubtitleBrightness: SubtitleBrightness {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(
-                inheritedSubtitleBrightness.sanitized().jsonString,
-                forKey: Self.cacheKey(Keys.inheritedSubtitleBrightness)
-            )
-        }
+    private var inheritedSubtitleBrightness: SubtitleBrightness = .default {
+        didSet { cache(inheritedSubtitleBrightness.sanitized().jsonString, for: Keys.inheritedSubtitleBrightness) }
     }
 
     /// Whether this device holds its own `playback.subtitle_brightness` value,
     /// tracked independently of ``subtitleUsesDeviceAppearanceOverride`` so a TV
     /// can adjust HDR/Dolby Vision brightness without detaching from the
     /// profile's font, size, outline, and position.
-    private(set) var subtitleUsesDeviceBrightnessOverride: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(
-                subtitleUsesDeviceBrightnessOverride,
-                forKey: Self.cacheKey(Keys.subtitleUsesDeviceBrightnessOverride)
-            )
-        }
+    private(set) var subtitleUsesDeviceBrightnessOverride: Bool = false {
+        didSet { cache(subtitleUsesDeviceBrightnessOverride, for: Keys.subtitleUsesDeviceBrightnessOverride) }
     }
 
     /// The Prairie subtitle brightness in effect on this device: its own while
@@ -714,55 +626,51 @@ final class PlayerSettings {
         subtitleUsesDeviceBrightnessOverride ? .profileDevice : .profile
     }
 
-    private(set) var subtitleSyncMs: Int {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(subtitleSyncMs, forKey: Self.cacheKey(Keys.subtitleSyncMs))
-        }
+    private(set) var subtitleSyncMs: Int = 0 {
+        didSet { cache(subtitleSyncMs, for: Keys.subtitleSyncMs) }
     }
 
-    private(set) var playbackSpeed: Double {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(playbackSpeed, forKey: Self.cacheKey(Keys.playbackSpeed))
-        }
+    private(set) var playbackSpeed: Double = 1 {
+        didSet { cache(playbackSpeed, for: Keys.playbackSpeed) }
     }
 
-    private(set) var videoGravity: VideoGravity {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(videoGravity.rawValue, forKey: Self.cacheKey(Keys.videoGravity))
-        }
+    private(set) var videoGravity: VideoGravity = .fit {
+        didSet { cache(videoGravity.rawValue, for: Keys.videoGravity) }
     }
 
-    private(set) var playerOrientationMode: PlayerOrientationMode {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(playerOrientationMode.rawValue, forKey: Self.cacheKey(Keys.playerOrientationMode))
-        }
+    private(set) var playerOrientationMode: PlayerOrientationMode = .landscapeLocked {
+        didSet { cache(playerOrientationMode.rawValue, for: Keys.playerOrientationMode) }
     }
 
-    private(set) var autoPlayNextEpisode: Bool {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(autoPlayNextEpisode, forKey: Self.cacheKey(Keys.autoPlayNextEpisode))
-        }
+    private(set) var autoPlayNextEpisode: Bool = true {
+        didSet { cache(autoPlayNextEpisode, for: Keys.autoPlayNextEpisode) }
     }
 
-    private(set) var nextUpPromptSeconds: Int {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(nextUpPromptSeconds, forKey: Self.cacheKey(Keys.nextUpPromptSeconds))
-        }
+    private(set) var nextUpPromptSeconds: Int = 30 {
+        didSet { cache(nextUpPromptSeconds, for: Keys.nextUpPromptSeconds) }
     }
+
+    /// `playback.next_up_enabled` as this device last knew it. The player reads
+    /// ``showsNextUp``, which keeps Next Up on where the server predates it.
+    private(set) var nextUpEnabled: Bool = true {
+        didSet { cache(nextUpEnabled, for: Keys.nextUpEnabled) }
+    }
+
+    /// A cached On can describe the picker while offline, but it cannot
+    /// authorize unattended playback after a missing or failed read.
+    private(set) var nextUpChoiceKnown = false
+
+    /// A countdown can wait for a read in progress, but a failed read ends it.
+    var checkingNextUpChoice: Bool {
+        !nextUpChoiceKnown && (latestRefreshRunning || discardReadsInFlight > 0)
+    }
+
+    private var discardReadsInFlight = 0
 
     /// Episodes that may auto-play in a row before Next Up waits for the
     /// viewer. Client-local in the settings contract; 0 never waits.
-    private(set) var stillWatchingThreshold: Int {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(stillWatchingThreshold, forKey: Self.cacheKey(Keys.stillWatchingThreshold))
-        }
+    private(set) var stillWatchingThreshold: Int = PlayerSettings.defaultStillWatchingThreshold {
+        didSet { cache(stillWatchingThreshold, for: Keys.stillWatchingThreshold) }
     }
 
     /// Synced keys this device holds its own `profile_device` value for.
@@ -791,6 +699,12 @@ final class PlayerSettings {
     /// legacy import would push it to the server as a device override that
     /// hides the profile's own value.
     @ObservationIgnored private var isLoadingCache = false
+
+    // Defer encoding subtitle appearance and brightness until a write is needed.
+    private func cache(_ value: @autoclosure () -> Any, for key: String) {
+        guard !isLoadingCache else { return }
+        defaults.set(value(), forKey: Self.cacheKey(key))
+    }
 
     /// Monotonic counter bumped on every local subtitle-brightness write or
     /// override-mode change so an in-flight refresh that started before an
@@ -830,86 +744,8 @@ final class PlayerSettings {
         // fallback, and a registered value is indistinguishable from a stored
         // one. The legacy import must only see values this device stored.
 
-        preferredQualityResolution = Self.cachedQualityResolution(defaults)
-        maxBitrateKbps = Self.cachedMaxBitrateKbps(defaults)
-        let cellular = Self.cachedCellularQuality(defaults)
-        cellularQualityResolution = cellular.resolution
-        cellularMaxBitrateKbps = cellular.bitrateKbps
-        audioLanguage = defaults.string(forKey: Self.cacheKey(Keys.audioLanguage)) ?? ""
-        introSkipMode = Self.cachedIntroSkipMode(defaults)
-        bufferingQualityMode = Self.cachedBufferingQualityMode(defaults)
-        serverLacksBufferingQualityMode = defaults.bool(forKey: Self.cacheKey(Keys.bufferingQualityModeUndefined))
-        autoSkipCredits = Self.cachedBool(defaults, key: Keys.autoSkipCredits, defaultValue: false)
-        autoSkipRecap = Self.cachedBool(defaults, key: Keys.autoSkipRecap, defaultValue: false)
-        hdrEnabled = Self.cachedBool(defaults, key: Keys.hdrEnabled, defaultValue: true)
-        dolbyVisionEnabled = Self.cachedBool(defaults, key: Keys.dolbyVisionEnabled, defaultValue: true)
-        seekCacheEnabled = Self.cachedBool(
-            defaults,
-            key: Keys.seekCacheEnabled,
-            defaultValue: true
-        )
-        losslessAudioEnabled = Self.cachedBool(
-            defaults,
-            key: Keys.losslessAudioEnabled,
-            defaultValue: true
-        )
-        backgroundPlaybackEnabled = Self.cachedBool(
-            defaults,
-            key: Keys.backgroundPlaybackEnabled,
-            defaultValue: true
-        )
-        bufferAhead = Self.cachedBufferAhead(defaults)
-        deinterlaceMode = Self.cachedDeinterlaceMode(defaults)
-        deinterlaceFieldRate = Self.cachedDeinterlaceFieldRate(defaults)
-        trueHDAtmosEnabled = Self.cachedBool(
-            defaults,
-            key: Keys.trueHDAtmosEnabled,
-            defaultValue: true
-        )
-        deviceSubtitleAppearance = SubtitleAppearance.decode(from: defaults.string(forKey: Self.cacheKey(Keys.subtitleAppearance)))
-        inheritedSubtitleAppearance = SubtitleAppearance.decode(
-            from: defaults.string(forKey: Self.cacheKey(Keys.inheritedSubtitleAppearance))
-        )
-        subtitleUsesDeviceAppearanceOverride = Self.cachedBool(
-            defaults,
-            key: Keys.subtitleUsesDeviceAppearanceOverride,
-            defaultValue: false
-        )
-        subtitleMatchesSystemAppearance = Self.cachedBool(
-            defaults,
-            key: Keys.subtitleMatchesSystemAppearance,
-            defaultValue: false
-        )
-        deviceSubtitleBrightness = SubtitleBrightness.decode(
-            from: defaults.string(forKey: Self.cacheKey(Keys.subtitleBrightness))
-        )
-        inheritedSubtitleBrightness = SubtitleBrightness.decode(
-            from: defaults.string(forKey: Self.cacheKey(Keys.inheritedSubtitleBrightness))
-        )
-        subtitleUsesDeviceBrightnessOverride = Self.cachedBool(
-            defaults,
-            key: Keys.subtitleUsesDeviceBrightnessOverride,
-            defaultValue: false
-        )
-        subtitleSyncMs = defaults.integer(forKey: Self.cacheKey(Keys.subtitleSyncMs))
-        playbackSpeed = Self.cachedDouble(defaults, key: Keys.playbackSpeed, defaultValue: 1.0)
-        videoGravity = VideoGravity(rawValue: defaults.string(forKey: Self.cacheKey(Keys.videoGravity)) ?? VideoGravity.fit.rawValue) ?? .fit
-        playerOrientationMode = PlayerOrientationMode(
-            rawValue: defaults.string(forKey: Self.cacheKey(Keys.playerOrientationMode)) ?? PlayerOrientationMode.landscapeLocked.rawValue
-        ) ?? .landscapeLocked
-        autoPlayNextEpisode = Self.cachedBool(
-            defaults,
-            key: Keys.autoPlayNextEpisode,
-            legacyKey: Keys.legacyAutoPlayNextEpisode,
-            defaultValue: true
-        )
-        nextUpPromptSeconds = Self.clampNextUpPromptSeconds(
-            Self.cachedInt(defaults, key: Keys.nextUpPromptSeconds, defaultValue: 30)
-        )
-        stillWatchingThreshold = Self.clampStillWatchingThreshold(
-            Self.cachedInt(defaults, key: Keys.stillWatchingThreshold, defaultValue: Self.defaultStillWatchingThreshold)
-        )
         deviceOverriddenKeys = Self.cachedOverriddenKeys(defaults)
+        applyCachedSettingsForCurrentScope(initializing: true)
 
         flusher.observeHeldKeys { [weak self] keys in
             Task { @MainActor in self?.heldDeviceSettingKeys = keys }
@@ -971,10 +807,7 @@ final class PlayerSettings {
     /// so a switch back to that server or profile, or a launch offline,
     /// remembers it.
     private(set) var serverLacksBufferingQualityMode = false {
-        didSet {
-            guard !isLoadingCache else { return }
-            defaults.set(serverLacksBufferingQualityMode, forKey: Self.cacheKey(Keys.bufferingQualityModeUndefined))
-        }
+        didSet { cache(serverLacksBufferingQualityMode, for: Keys.bufferingQualityModeUndefined) }
     }
 
     /// Whether to offer the subtitle text opacity control. Hidden only when the
@@ -985,11 +818,37 @@ final class PlayerSettings {
         return knownManifestRevision >= SettingKey.subtitleTextOpacityRevision
     }
 
+    /// Whether Show Next Up offers Off: once the server is known to store
+    /// `playback.next_up_enabled`, and while this device's last choice is Off
+    /// and the revision is not known yet, so that choice can be changed.
+    var offersNextUpOff: Bool {
+        guard let knownManifestRevision else { return !nextUpEnabled }
+        return SettingKey.nextUpEnabled.isServed(atRevision: knownManifestRevision)
+    }
+
+    /// Whether the player shows Next Up. Off applies only where the server
+    /// stores it; until the revision is known this device's last choice stands.
+    var showsNextUp: Bool {
+        if nextUpEnabled { return true }
+        guard let knownManifestRevision else { return false }
+        return !SettingKey.nextUpEnabled.isServed(atRevision: knownManifestRevision)
+    }
+
     /// Whether to offer per-dynamic-range subtitle brightness controls. Hidden
     /// only when the server is known to predate manifest revision 32.
     var offersSubtitleBrightness: Bool {
         guard let knownManifestRevision else { return true }
         return SettingKey.playbackSubtitleBrightness.isServed(atRevision: knownManifestRevision)
+    }
+
+    @MainActor
+    func invalidateRemoteSettings() {
+        lastRefreshedAt = nil
+        refreshGeneration &+= 1
+        // Until the coalesced reread starts, the only handle here belongs
+        // to the obsolete reader. It must never await itself.
+        latestRefresh = nil
+        latestRefreshRunning = false
     }
 
     /// Reuses recently fetched settings for the active scope when no local
@@ -1026,6 +885,7 @@ final class PlayerSettings {
     @discardableResult
     @MainActor
     func refreshFromServer() async -> RefreshResult {
+        nextUpChoiceKnown = false
         refreshGeneration += 1
         let generation = refreshGeneration
         let task = Task { @MainActor in
@@ -1082,10 +942,15 @@ final class PlayerSettings {
         await flushPendingDeviceSettings()
 
         let scopeID = scopeIdentifier()
+        let nextUpWritesAtStart = flusher.nextUpWriteRevision
         let brightnessMutationGenAtStart = subtitleBrightnessMutationGeneration
 
         do {
             let response = try await flusher.effectiveValues(keys: SettingKey.playerReadSettings)
+            guard generation == refreshGeneration else {
+                guard let latestRefresh, latestRefresh.scopeID == refreshScopeID else { return .unavailable }
+                return await latestRefresh.task.value
+            }
             knownManifestRevision = flusher.knownManifestRevision
             // The read goes to whichever scope is active when it is sent. If the
             // scope changed while this refresh awaited, the revision belongs to
@@ -1093,14 +958,14 @@ final class PlayerSettings {
             let scopeUnchanged = (scopeIdentifier() ?? "") == refreshScopeID
             manifestRevisionScopeID = knownManifestRevision != nil && scopeUnchanged ? refreshScopeID : nil
             var effectiveByKey = response.byKey
-            // A failed cellular, buffering, or brightness read keeps this
+            // A failed gated, buffering, or brightness read keeps this
             // device's values for those keys. Fetch independent follow-ups
             // concurrently.
-            async let cellularTask = cellularQualityValues(atRevision: response.revision)
+            async let gatedTask = revisionGatedValues(atRevision: response.revision)
             async let bufferingTask = bufferingQualityValues()
             async let brightnessTask = subtitleBrightnessValues(atRevision: response.revision)
-            let cellularRead = try? await cellularTask
-            let cellular = cellularRead ?? [:]
+            let gatedRead = try? await gatedTask
+            let gated = gatedRead ?? [:]
             let buffering = await bufferingTask
             let brightnessRead = try? await brightnessTask
             let brightness = brightnessRead ?? [:]
@@ -1108,7 +973,7 @@ final class PlayerSettings {
                 && subtitleBrightnessMutationGeneration == brightnessMutationGenAtStart
             // Only a refresh whose every read answered cleanly may let the next
             // Play skip its own.
-            var readEverything = cellularRead != nil && brightnessReadFresh
+            var readEverything = gatedRead != nil && brightnessReadFresh
             if case .unread = buffering { readEverything = false }
             // Applying caches under the scope active now. If it changed while
             // any read awaited, no response belongs to it, so nothing is
@@ -1116,16 +981,23 @@ final class PlayerSettings {
             guard (scopeIdentifier() ?? "") == refreshScopeID else { return .unavailable }
             // A newer refresh started while this one awaited; its reads are the
             // ones to apply, so this caller gets its answer.
-            if generation != refreshGeneration, let latestRefresh {
+            if generation != refreshGeneration {
+                guard let latestRefresh, latestRefresh.scopeID == refreshScopeID else { return .unavailable }
                 return await latestRefresh.task.value
             }
-            effectiveByKey.merge(cellular) { _, cellularValue in cellularValue }
+            effectiveByKey.merge(gated) { _, value in value }
             effectiveByKey.merge(adopt(buffering) ?? [:]) { _, bufferingValue in bufferingValue }
             if brightnessReadFresh {
                 effectiveByKey.merge(brightness) { _, brightnessValue in brightnessValue }
             }
+            let effective = overlaying(flusher.unsettledScopedValues(), on: effectiveByKey)
+            // Check after the overlay: a write that settled during the read
+            // may be absent from both the old answer and the queue.
+            if flusher.nextUpWriteRevision != nextUpWritesAtStart {
+                return await refreshFromServer()
+            }
             applyEffectiveSettings(
-                overlayingUnsettledValues(on: effectiveByKey),
+                effective,
                 subtitleBrightnessReadSucceeded: brightnessReadFresh
             )
 
@@ -1133,7 +1005,7 @@ final class PlayerSettings {
                 let imported = await importLegacySettingsIfNeeded(
                     scopeID: scopeID,
                     legacySnapshot: legacySnapshot,
-                    effectiveByKey: effectiveByKey,
+                    effectiveByKey: effective,
                     subtitleBrightnessReadSucceeded: brightnessReadFresh
                 )
                 if imported {
@@ -1169,17 +1041,25 @@ final class PlayerSettings {
         }
     }
 
-    /// The cellular pair's rows, or none when this platform does not offer the
-    /// pair or the server predates it. A missing row keeps this device's own
-    /// value (see ``applyEffectiveSettings(_:)``). Read in its own batch, since
-    /// a server rejects a batch that names a key it does not know.
+    /// The key groups read only once the server reports the revision that
+    /// added them: the cellular pair (where this platform offers it) and Show
+    /// Next Up Off.
+    private static var revisionGatedSettings: [[SettingKey]] {
+        (offersCellularQuality ? [SettingKey.playerCellularQualitySettings] : [])
+            + [SettingKey.playerNextUpSettings]
+    }
+
+    /// The rows of every ``revisionGatedSettings`` group a server at
+    /// `revision` serves in full, in one batch kept apart from the main read,
+    /// since a server rejects a batch that names a key it does not know. A
+    /// missing row keeps this device's own value (see
+    /// ``applyEffectiveSettings(_:)``).
     @MainActor
-    private func cellularQualityValues(atRevision revision: Int) async throws -> [SettingKey: EffectiveSettingValue] {
-        let keys = SettingKey.playerCellularQualitySettings
-        guard Self.offersCellularQuality,
-              keys.allSatisfy({ $0.isServed(atRevision: revision) }) else {
-            return [:]
-        }
+    private func revisionGatedValues(atRevision revision: Int) async throws -> [SettingKey: EffectiveSettingValue] {
+        let keys = Self.revisionGatedSettings
+            .filter { group in group.allSatisfy { $0.isServed(atRevision: revision) } }
+            .flatMap { $0 }
+        guard !keys.isEmpty else { return [:] }
         return try await flusher.effectiveValues(keys: keys).byKey.filter { keys.contains($0.key) }
     }
 
@@ -1275,12 +1155,12 @@ final class PlayerSettings {
         )
     }
 
-    /// The empty string is "no preference", which is not a value this device
-    /// stores: it clears the device's own language so the profile's applies
-    /// again. Storing it — as JSON null, since the contract's language_tag
-    /// rejects "" — would pin "no preference" here and hide the profile's
-    /// language from this device. The language the profile resolves to is
-    /// only known once the clear lands; ``useProfileSetting(_:)`` reads it.
+    /// The empty string is not a value this device stores: it clears the
+    /// device's own language so the profile's applies again. Settings stores
+    /// "Original language" as `x-silo-original` instead, since a null device
+    /// row means no preference to a server before manifest revision 35. The
+    /// language the profile resolves to is only known once the clear lands;
+    /// ``useProfileSetting(_:)`` reads it.
     func setAudioLanguage(_ value: String) {
         audioLanguage = value
         if value.isEmpty {
@@ -1321,6 +1201,17 @@ final class PlayerSettings {
 
     func setStillWatchingThreshold(_ threshold: Int) {
         stillWatchingThreshold = Self.clampStillWatchingThreshold(threshold)
+    }
+
+    /// Saved for this device with the timing. Settings offers Off only where
+    /// the server stores it (``offersNextUpOff``).
+    func setNextUpEnabled(_ enabled: Bool) {
+        // Turning Next Up back on always goes through; the flusher holds it
+        // until the server is known to serve the key.
+        guard enabled || offersNextUpOff else { return }
+        nextUpEnabled = enabled
+        nextUpChoiceKnown = true
+        enqueueDeviceValue(.nextUpEnabled, value: .bool(enabled))
     }
 
     func setNextUpPromptSeconds(_ seconds: Int) {
@@ -1606,8 +1497,12 @@ final class PlayerSettings {
     /// this device holds its own value for (the cellular pair's two keys
     /// count once), plus each device-only preference away from its default.
     var deviceChangedSettingCount: Int {
-        let overridden = Set(deviceOverriddenKeys.map {
-            $0 == .cellularMaxBitrateKbps ? .cellularPreferredQuality : $0
+        let overridden = Set(deviceOverriddenKeys.map { key -> SettingKey in
+            switch key {
+            case .cellularMaxBitrateKbps: return .cellularPreferredQuality
+            case .nextUpEnabled: return .nextUpPromptSeconds
+            default: return key
+            }
         })
         return overridden.count + changedDeviceLocalPreferenceCount
     }
@@ -1751,7 +1646,7 @@ final class PlayerSettings {
             }
             resetCellularQualityWhereNotServed()
         }
-        for key in SettingKey.playerBufferingQualitySettings {
+        for key in SettingKey.playerBufferingQualitySettings + SettingKey.playerNextUpSettings {
             enqueueDeviceClear(key)
         }
         subtitleUsesDeviceBrightnessOverride = false
@@ -1793,11 +1688,12 @@ final class PlayerSettings {
     /// Keep showing this device's own values for keys whose change has not
     /// reached the server (queued, failed or held): the server's answer does
     /// not have them yet, and painting it would silently undo the edit.
-    private func overlayingUnsettledValues(
+    private func overlaying(
+        _ values: PlayerSettingsFlusher.ScopedValues,
         on effectiveByKey: [SettingKey: EffectiveSettingValue]
     ) -> [SettingKey: EffectiveSettingValue] {
         var merged = effectiveByKey
-        for (key, unsettled) in flusher.unsettledScopedValues() {
+        for (key, unsettled) in values {
             // Painted at the scope it is being written to, so a pending
             // profile edit does not read as this device's own value.
             let scope = unsettled.scope.settingScope
@@ -1819,10 +1715,10 @@ final class PlayerSettings {
     /// a held key on this device is the discarded value itself, so dropping
     /// the hold would leave playback using that value with nothing saying it
     /// is unsaved. The hold stays until the server can be reached. Returns
-    /// false when the discard did not happen for that reason. The cellular
-    /// pair is read too, where the server has it, so a discarded cellular
-    /// edit is repainted like any other; if only that read fails, the holds
-    /// stay too.
+    /// false when the discard did not happen for that reason. The
+    /// revision-gated keys (the cellular pair and Show Next Up Off) are read
+    /// too, where the server has them, so a discarded edit to one is
+    /// repainted like any other; if only that read fails, the holds stay too.
     ///
     /// Each read answers for the scope (server and profile) active when it is
     /// sent, so a scope change while either awaits also returns false:
@@ -1830,7 +1726,11 @@ final class PlayerSettings {
     @discardableResult
     @MainActor
     func discardHeldDeviceSettingChanges() async -> Bool {
+        nextUpChoiceKnown = false
+        discardReadsInFlight += 1
+        defer { discardReadsInFlight -= 1 }
         let discardScopeID = scopeIdentifier()
+        let nextUpWritesAtStart = flusher.nextUpWriteRevision
         let brightnessMutationGenAtStart = subtitleBrightnessMutationGeneration
         let response: EffectiveSettingValuesResponse
         do {
@@ -1839,14 +1739,13 @@ final class PlayerSettings {
             guard scopeIdentifier() == discardScopeID else { return false }
             // The server stores no settings for this device at all, so the
             // local value is the only one there is.
-            flusher.discardHeldChanges()
-            return true
+            return flusher.discardHeldChanges(ifNextUpWriteRevision: nextUpWritesAtStart) != nil
         } catch {
             return false
         }
         guard scopeIdentifier() == discardScopeID else { return false }
         knownManifestRevision = flusher.knownManifestRevision
-        guard let cellular = try? await cellularQualityValues(atRevision: response.revision) else {
+        guard let gated = try? await revisionGatedValues(atRevision: response.revision) else {
             return false
         }
         let bufferingRead = await bufferingQualityValues()
@@ -1858,15 +1757,18 @@ final class PlayerSettings {
             return false
         }
         let brightnessReadFresh = subtitleBrightnessMutationGeneration == brightnessMutationGenAtStart
-        flusher.discardHeldChanges(excluding: brightnessReadFresh ? [] : [.subtitleBrightness])
+        guard let remaining = flusher.discardHeldChanges(
+            excluding: brightnessReadFresh ? [] : [.subtitleBrightness],
+            ifNextUpWriteRevision: nextUpWritesAtStart
+        ) else { return false }
         var merged = response.byKey
-            .merging(cellular) { _, cellularValue in cellularValue }
+            .merging(gated) { _, value in value }
             .merging(buffering) { _, bufferingValue in bufferingValue }
         if brightnessReadFresh {
             merged.merge(subtitleBrightness) { _, brightnessValue in brightnessValue }
         }
         applyEffectiveSettings(
-            overlayingUnsettledValues(on: merged),
+            overlaying(remaining, on: merged),
             subtitleBrightnessReadSucceeded: brightnessReadFresh
         )
         return true
@@ -1949,7 +1851,7 @@ final class PlayerSettings {
             $0 > 0 ? $0 : nil
         }
         // The cellular pair has rows only when its own read ran (see
-        // ``cellularQualityValues(atRevision:)``) or a change is still owed.
+        // ``revisionGatedValues(atRevision:)``) or a change is still owed.
         // Without one this device keeps its value, which is the only copy on
         // a server older than revision 20.
         if let entry = effectiveByKey[.cellularPreferredQuality] {
@@ -1979,6 +1881,14 @@ final class PlayerSettings {
         nextUpPromptSeconds = Self.clampNextUpPromptSeconds(
             effectiveByKey[.nextUpPromptSeconds]?.value.intValue ?? 30
         )
+        let serverLacksNextUp = knownManifestRevision.map {
+            !SettingKey.nextUpEnabled.isServed(atRevision: $0)
+        } ?? false
+        // A confirmed downgrade retires cached Off, including on relaunch.
+        // A failed read leaves the last choice visible but stops auto-play.
+        let enabled = serverLacksNextUp ? true : effectiveByKey[.nextUpEnabled]?.value.boolValue
+        if let enabled { nextUpEnabled = enabled }
+        nextUpChoiceKnown = enabled != nil
         hdrEnabled = effectiveBool(.hdrEnabled, in: effectiveByKey, default: true)
         dolbyVisionEnabled = effectiveBool(.dolbyVisionEnabled, in: effectiveByKey, default: true)
         seekCacheEnabled = effectiveBool(.seekCacheEnabled, in: effectiveByKey, default: true)
@@ -2003,12 +1913,13 @@ final class PlayerSettings {
         // A clear still on its way has not reached the server, whose answer
         // therefore still shows the device value being removed.
         let clearing = flusher.unsettledClears
-        // A cellular, buffering, or brightness key with no row keeps what this
+        // A revision-gated, buffering, or brightness key with no row keeps what this
         // device last knew, like its value above, unless the server doesn't
         // define it: then this device has no value of its own there.
         var unreadGated = Set(
             SettingKey.playerCellularQualitySettings
                 + SettingKey.playerBufferingQualitySettings
+                + SettingKey.playerNextUpSettings
                 + SettingKey.playerSubtitleBrightnessSettings
         ).subtracting(effectiveByKey.keys)
         if serverLacksBufferingQualityMode {
@@ -2017,11 +1928,17 @@ final class PlayerSettings {
         if !offersSubtitleBrightness || subtitleBrightnessReadSucceeded {
             unreadGated.subtract(SettingKey.playerSubtitleBrightnessSettings)
         }
-        deviceOverriddenKeys = Set(
+        var overrides = Set(
             effectiveByKey.compactMap { key, entry in
                 entry.scope == .profileDevice && !clearing.contains(key) ? key : nil
             }
         ).union(deviceOverriddenKeys.intersection(unreadGated))
+        if serverLacksNextUp {
+            // A journaled Off can still be in the overlay after a downgrade.
+            flusher.forgetPendingWrite(for: .nextUpEnabled)
+            overrides.remove(.nextUpEnabled)
+        }
+        deviceOverriddenKeys = overrides
     }
 
     /// Split the resolved appearance between the device override and the
@@ -2137,7 +2054,10 @@ final class PlayerSettings {
             snapshot[.maxBitrateKbps] = legacyBitrateKbps.map { .int($0) } ?? .null
         }
         if let legacyAudioLanguage = storedString(Keys.audioLanguage, unscopedFallback: true) {
-            snapshot[.audioLanguage] = legacyAudioLanguage.isEmpty ? .null : .string(legacyAudioLanguage)
+            // The legacy `original` is the contract's `x-silo-original`.
+            snapshot[.audioLanguage] = legacyAudioLanguage.isEmpty
+                ? .null
+                : .string(PlaybackPrefSentinel.canonical(legacyAudioLanguage))
         }
         if hasStoredValue(Keys.introSkipMode) || hasStoredValue(Keys.autoSkipIntro) {
             snapshot[.introSkipMode] = .string(Self.cachedIntroSkipMode(defaults).wireValue)
@@ -2216,7 +2136,7 @@ final class PlayerSettings {
             ?? (unscopedFallback ? defaults.string(forKey: baseKey) : nil)
     }
 
-    private func applyCachedSettingsForCurrentScope() {
+    private func applyCachedSettingsForCurrentScope(initializing: Bool = false) {
         isLoadingCache = true
         defer { isLoadingCache = false }
         preferredQualityResolution = Self.cachedQualityResolution(defaults)
@@ -2239,6 +2159,7 @@ final class PlayerSettings {
         nextUpPromptSeconds = Self.clampNextUpPromptSeconds(
             Self.cachedInt(defaults, key: Keys.nextUpPromptSeconds, defaultValue: 30)
         )
+        nextUpEnabled = Self.cachedBool(defaults, key: Keys.nextUpEnabled, defaultValue: true)
         stillWatchingThreshold = Self.clampStillWatchingThreshold(
             Self.cachedInt(defaults, key: Keys.stillWatchingThreshold, defaultValue: Self.defaultStillWatchingThreshold)
         )
@@ -2259,24 +2180,20 @@ final class PlayerSettings {
             key: Keys.backgroundPlaybackEnabled,
             defaultValue: true
         )
-        bufferAhead = Self.cachedBufferAhead(defaults)
-        deinterlaceMode = Self.cachedDeinterlaceMode(defaults)
-        deinterlaceFieldRate = Self.cachedDeinterlaceFieldRate(defaults)
+        bufferAhead = cachedChoice(Keys.bufferAhead, default: .automatic)
+        deinterlaceMode = cachedChoice(Keys.deinterlaceMode, default: .automatic)
+        deinterlaceFieldRate = cachedChoice(Keys.deinterlaceFieldRate, default: .fullMotion)
         trueHDAtmosEnabled = Self.cachedBool(
             defaults,
             key: Keys.trueHDAtmosEnabled,
             defaultValue: true
         )
-        playbackSpeed = Self.clampPlaybackSpeed(
-            Self.cachedDouble(defaults, key: Keys.playbackSpeed, defaultValue: 1.0)
-        )
+        // An initial read keeps the stored speed. Changing scope clamps it.
+        let speed = Self.cachedDouble(defaults, key: Keys.playbackSpeed, defaultValue: 1.0)
+        playbackSpeed = initializing ? speed : Self.clampPlaybackSpeed(speed)
         subtitleSyncMs = defaults.integer(forKey: Self.cacheKey(Keys.subtitleSyncMs))
-        videoGravity = VideoGravity(
-            rawValue: defaults.string(forKey: Self.cacheKey(Keys.videoGravity)) ?? VideoGravity.fit.rawValue
-        ) ?? .fit
-        playerOrientationMode = PlayerOrientationMode(
-            rawValue: defaults.string(forKey: Self.cacheKey(Keys.playerOrientationMode)) ?? PlayerOrientationMode.landscapeLocked.rawValue
-        ) ?? .landscapeLocked
+        videoGravity = cachedChoice(Keys.videoGravity, default: .fit)
+        playerOrientationMode = cachedChoice(Keys.playerOrientationMode, default: .landscapeLocked)
         subtitleUsesDeviceAppearanceOverride = Self.cachedBool(
             defaults,
             key: Keys.subtitleUsesDeviceAppearanceOverride,
@@ -2302,7 +2219,9 @@ final class PlayerSettings {
         inheritedSubtitleBrightness = SubtitleBrightness.decode(
             from: defaults.string(forKey: Self.cacheKey(Keys.inheritedSubtitleBrightness))
         )
-        deviceOverriddenKeys = Self.cachedOverriddenKeys(defaults)
+        // The initial assignment skips didSet. On a scope change, write back
+        // the resolved key set as before, including upgrades from older caches.
+        if !initializing { deviceOverriddenKeys = Self.cachedOverriddenKeys(defaults) }
     }
 
     /// One-time push of this device's pre-contract local values to the server.
@@ -2320,7 +2239,7 @@ final class PlayerSettings {
         subtitleBrightnessReadSucceeded: Bool = true
     ) async -> Bool {
         var importedAny = false
-        var locallyEffective = overlayingUnsettledValues(on: effectiveByKey)
+        var locallyEffective = overlaying(flusher.unsettledScopedValues(), on: effectiveByKey)
         // A key with its own change still owed (a held one included) is the
         // user's newer choice; the legacy value must not replace it.
         let unsettled = flusher.unsettledKeys
@@ -2683,6 +2602,7 @@ final class PlayerSettings {
         defaults.set(false, forKey: key(Keys.autoSkipRecap))
         defaults.set(true, forKey: key(Keys.autoPlayNextEpisode))
         defaults.set(30, forKey: key(Keys.nextUpPromptSeconds))
+        defaults.set(true, forKey: key(Keys.nextUpEnabled))
         defaults.set(true, forKey: key(Keys.hdrEnabled))
         defaults.set(true, forKey: key(Keys.dolbyVisionEnabled))
         defaults.set(true, forKey: key(Keys.seekCacheEnabled))
@@ -2805,27 +2725,10 @@ final class PlayerSettings {
         return Set(SettingKey.playerDeviceSettings)
     }
 
-    private static func cachedBufferAhead(_ defaults: UserDefaults) -> BufferAheadMode {
-        BufferAheadMode(
-            rawValue: defaults.string(forKey: cacheKey(Keys.bufferAhead))
-                ?? BufferAheadMode.automatic.rawValue
-        ) ?? .automatic
-    }
-
-    private static func cachedDeinterlaceMode(_ defaults: UserDefaults) -> DeinterlacePreference {
-        DeinterlacePreference(
-            rawValue: defaults.string(forKey: cacheKey(Keys.deinterlaceMode))
-                ?? DeinterlacePreference.automatic.rawValue
-        ) ?? .automatic
-    }
-
-    private static func cachedDeinterlaceFieldRate(
-        _ defaults: UserDefaults
-    ) -> DeinterlaceFieldRatePreference {
-        DeinterlaceFieldRatePreference(
-            rawValue: defaults.string(forKey: cacheKey(Keys.deinterlaceFieldRate))
-                ?? DeinterlaceFieldRatePreference.fullMotion.rawValue
-        ) ?? .fullMotion
+    private func cachedChoice<Choice: RawRepresentable>(
+        _ key: String, default fallback: Choice
+    ) -> Choice where Choice.RawValue == String {
+        defaults.string(forKey: Self.cacheKey(key)).flatMap(Choice.init(rawValue:)) ?? fallback
     }
 
     private static func cachedDouble(_ defaults: UserDefaults, key: String, defaultValue: Double) -> Double {
@@ -2907,6 +2810,7 @@ final class PlayerSettings {
         static let autoPlayNextEpisode = "autoPlayNext"
         static let legacyAutoPlayNextEpisode = "player.autoPlayNextEpisode"
         static let nextUpPromptSeconds = "player.nextUpPromptSeconds"
+        static let nextUpEnabled = "playback.nextUpEnabled"
         static let stillWatchingThreshold = "player.passoutThreshold"
         static let deviceOverriddenKeys = "player.deviceOverriddenKeys"
     }

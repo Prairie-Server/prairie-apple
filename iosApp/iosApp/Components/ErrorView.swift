@@ -14,43 +14,90 @@ struct ErrorView: View {
     var onGoBack: (() -> Void)? = nil
     var onSignOut: (() -> Void)? = nil
     var onManageServers: (() -> Void)? = nil
+    #if os(tvOS)
+    /// Incremented by a parent shell when handing focus down into this error
+    /// state so the primary recovery button claims focus cleanly.
+    var primaryFocusRequest: Int = 0
+    /// Called only when the user presses Up from the primary (top) button,
+    /// leaving native vertical navigation intact between secondary buttons.
+    var onMoveUpFromPrimary: (() -> Void)? = nil
+    @FocusState private var isPrimaryFocused: Bool
+    #endif
 
     @Environment(AppRouter.self) private var router
 
     var body: some View {
+        #if os(tvOS)
         VStack(spacing: PrairieTheme.padding) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 48))
-                .foregroundColor(.prairieError)
+                .font(.system(size: 72))
+                .foregroundStyle(Color.prairieError)
 
             Text(Self.headlineResource(for: state))
                 .font(.prairieHeadline)
-                .foregroundColor(.prairieOnSurface)
+                .foregroundStyle(Color.prairieOnSurface)
                 .multilineTextAlignment(.center)
 
             Text(state.message)
                 .font(.prairieBody)
-                .foregroundColor(.prairieSecondaryText)
+                .foregroundStyle(Color.prairieSecondaryText)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, PrairieTheme.largePadding)
 
-            VStack(spacing: PrairieTheme.smallPadding) {
-                if let primary = primaryAction {
-                    Button(primary.title, action: primary.run)
-                        .prairiePrimaryButton()
-                        .frame(width: 200)
-                }
-                ForEach(Array(secondaryActions.enumerated()), id: \.offset) { _, action in
-                    Button(action.title, action: action.run)
-                        .buttonStyle(.plain)
-                        .foregroundColor(.prairieSecondaryText)
-                        .font(.prairieBody)
-                        .padding(.top, 4)
-                }
-            }
-            .padding(.top, PrairieTheme.smallPadding)
+            actionCluster
+                .padding(.top, PrairieTheme.smallPadding)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #else
+        ContentUnavailableView {
+            Label {
+                Text(Self.headlineResource(for: state))
+                    .foregroundStyle(Color.prairieOnSurface)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Color.prairieError)
+            }
+        } description: {
+            Text(state.message)
+                .foregroundStyle(Color.prairieSecondaryText)
+        } actions: {
+            actionCluster
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #endif
+    }
+
+    private var actionCluster: some View {
+        VStack(spacing: PrairieTheme.smallPadding) {
+            if let primary = primaryAction {
+                Button(primary.title, action: primary.run)
+                    .prairiePrimaryButton()
+                    #if os(tvOS)
+                    .fixedSize()
+                    .focused($isPrimaryFocused)
+                    .onMoveCommand { direction in
+                        if direction == .up { onMoveUpFromPrimary?() }
+                    }
+                    .onChange(of: primaryFocusRequest, initial: true) { _, request in
+                        guard request > 0 else { return }
+                        isPrimaryFocused = true
+                    }
+                    #else
+                    .frame(minWidth: 200)
+                    #endif
+            }
+            ForEach(Array(secondaryActions.enumerated()), id: \.offset) { _, action in
+                Button(action.title, action: action.run)
+                    #if os(tvOS)
+                    .buttonStyle(.prairieFlat)
+                    #else
+                    .buttonStyle(.plain)
+                    #endif
+                    .foregroundStyle(Color.prairieSecondaryText)
+                    .font(.prairieBody)
+                    .padding(.top, 4)
+            }
+        }
     }
 
     nonisolated static func headline(for state: ErrorState) -> String {

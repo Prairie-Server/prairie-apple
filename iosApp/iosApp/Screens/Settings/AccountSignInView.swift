@@ -57,7 +57,7 @@ struct AccountSignInView: View {
                 }
             }
         }
-        .prairieGroupedListStyle()
+        .settingsListChrome()
         .settingsPage(title: .settingsSignInTitle)
         .prairieNavigationTitleDisplayMode(.inline)
         .overlay {

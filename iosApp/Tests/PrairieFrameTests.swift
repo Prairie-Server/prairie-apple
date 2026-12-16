@@ -51,6 +51,19 @@ final class PrairieFrameTests: XCTestCase {
         XCTAssertTrue(out == [Data()], "a zero-length frame decodes to one empty payload")
     }
 
+    func testPairingRejectsOversizedHeaderBeforeWaitingForBody() throws {
+        let limit = 65_536 // Pairing's framed JSON protocol limit.
+        XCTAssertEqual(limit, 65_536)
+        var buffer = PrairieFrameBuffer()
+        let payload = Data(count: limit)
+        XCTAssertEqual(try buffer.append(PrairieFrame.encode(payload), limit: limit), [payload])
+
+        let header = try PrairieFrame.encode(Data(count: limit + 1)).prefix(4)
+        XCTAssertThrowsError(try buffer.append(header, limit: limit)) { error in
+            XCTAssertEqual(error as? PrairieFrame.FrameError, .frameTooLarge(limit + 1))
+        }
+    }
+
     func testOversizeLengthThrows() {
         // 4-byte length header claiming 2 MiB, exceeding maxFrameBytes.
         var length = UInt32(2 << 20).bigEndian

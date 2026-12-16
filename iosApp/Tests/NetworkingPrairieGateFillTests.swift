@@ -205,10 +205,12 @@ final class NetworkingPrairieGateFillTests: XCTestCase {
             sortOrder: nil,
             posterUrl: nil
         )
+        #if !PRAIRIE_NETWORKING_HOST
         XCTAssertEqual(mixed.navigationIcon, "square.stack.3d.up")
         XCTAssertEqual(mixed.selectedNavigationIcon, "square.stack.3d.up.fill")
         XCTAssertEqual(movies.navigationIcon, "rectangle.stack")
         XCTAssertEqual(movies.selectedNavigationIcon, "rectangle.stack.fill")
+        #endif
 
         let effective = EffectiveSettingValue(
             key: "playback.auto_play_next",
@@ -404,13 +406,41 @@ final class NetworkingPrairieRegistryGateFillTests: XCTestCase {
     }
 
     private func makeRegistry(
-        persistenceOverride: (([ServerEntry], String?) -> Bool)? = nil
+        persistenceOverride: (([ServerEntry], String?) -> Bool)? = nil,
+        httpClient: HTTPClient = .shared,
+        tokenStore: TokenStore = .shared
     ) -> ServerRegistry {
         ServerRegistry(
             defaults: defaults,
             keychain: keychain,
             launchPreferences: launchPreferences,
-            persistenceOverride: persistenceOverride
+            persistenceOverride: persistenceOverride,
+            tokenStore: tokenStore,
+            httpClient: httpClient
+        )
+    }
+
+    private func pairingInstallation(
+        serverId: String,
+        origin: String,
+        tokenStore: TokenStore? = nil
+    ) async throws -> TokenStore.PairingInstallation {
+        let store = tokenStore ?? TokenStore(
+            keychain: keychain,
+            defaults: defaults,
+            accounts: AccountStore(keychain: keychain, defaults: defaults)
+        )
+        await store.switchActiveServer(serverId: serverId)
+        await store.setServerUrl(origin)
+        return try await store.installPairing(
+            serverID: serverId,
+            origin: origin,
+            accessToken: "pairing-access",
+            refreshToken: "pairing-refresh",
+            accountID: "pairing-account",
+            username: nil,
+            replacingOtherAccounts: false,
+            expectedRevision: store.selectionRevision
         )
     }
 
@@ -464,7 +494,7 @@ final class NetworkingPrairieRegistryGateFillTests: XCTestCase {
         XCTAssertNotNil(registry.entry(with: active))
     }
 
-    func testGatedCommitSwitchRejectsStaleLeaseAndRefreshFeaturesRuns() async {
+    func testGatedCommitSwitchRejectsStaleLeaseAndRefreshFeaturesRuns() async throws {
         let registry = makeRegistry()
         let id = ServerRegistry.serverId(for: "https://gated.example")
         registry.addOrUpdate(ServerEntry(
@@ -478,7 +508,8 @@ final class NetworkingPrairieRegistryGateFillTests: XCTestCase {
         let lease = await HTTPClient.shared.beginIdentityTransition()
         if let lease {
             await HTTPClient.shared.endIdentityTransition(lease)
-            let committed = await registry.commitSwitchTo(serverId: id, holding: lease)
+            let installation = try await pairingInstallation(serverId: id, origin: "https://gated.example")
+            let committed = await registry.commitSwitchTo(serverId: id, holding: lease, installation: installation)
             XCTAssertFalse(committed)
         }
 
@@ -487,21 +518,37 @@ final class NetworkingPrairieRegistryGateFillTests: XCTestCase {
         XCTAssertEqual(registry.activeServerId, id)
     }
 
-    func testGatedCommitSwitchSucceedsWithLiveLease() async {
-        let registry = makeRegistry()
+    func testGatedCommitSwitchSucceedsWithLiveLease() async throws {
+        let tokenStore = TokenStore(
+            keychain: keychain,
+            defaults: defaults,
+            accounts: AccountStore(keychain: keychain, defaults: defaults)
+        )
+        let httpClient = HTTPClient(tokenStore: tokenStore)
+        let registry = makeRegistry(httpClient: httpClient, tokenStore: tokenStore)
         let id = ServerRegistry.serverId(for: "https://live-lease.example")
         registry.addOrUpdate(ServerEntry(
             id: id, url: "https://live-lease.example", fetchedName: "Live",
             lastUsedAt: Date()
         ))
-        guard let lease = await HTTPClient.shared.beginIdentityTransition() else {
+        guard let lease = await httpClient.beginIdentityTransition() else {
             XCTFail("expected identity transition lease")
             return
         }
-        let committed = await registry.commitSwitchTo(serverId: id, holding: lease)
+        let installation = try? await pairingInstallation(
+            serverId: id,
+            origin: "https://live-lease.example",
+            tokenStore: tokenStore
+        )
+        guard let installation else {
+            await httpClient.endIdentityTransition(lease)
+            XCTFail("expected pairing installation")
+            return
+        }
+        let committed = await registry.commitSwitchTo(serverId: id, holding: lease, installation: installation)
         // Always release before asserts so a failure cannot leave HTTPClient.shared
         // blocked for later suites (beginIdentityTransition queues, it does not fail).
-        await HTTPClient.shared.endIdentityTransition(lease)
+        await httpClient.endIdentityTransition(lease)
         XCTAssertTrue(committed)
         XCTAssertEqual(registry.activeServerId, id)
     }

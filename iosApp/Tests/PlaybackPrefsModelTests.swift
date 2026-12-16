@@ -49,7 +49,7 @@ final class PlaybackPrefsModelTests: XCTestCase {
 
     func testPlaybackLanguageOptionLabels() {
         XCTAssertEqual(PlaybackLanguageOption.label(forCode: "en"), "English")
-        XCTAssertEqual(PlaybackLanguageOption.label(forCode: "original"), "Original Language")
+        XCTAssertEqual(PlaybackLanguageOption.label(forCode: "original"), "Original language")
         XCTAssertEqual(PlaybackLanguageOption.label(forCode: "xx"), "XX")
         // `all` is the contract suggested-values floor for subtitle language —
         // pin to the generated catalog, not a stale hard-coded length.

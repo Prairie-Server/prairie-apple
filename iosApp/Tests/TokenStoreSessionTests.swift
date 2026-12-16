@@ -276,13 +276,20 @@ final class TokenStoreSessionTests: XCTestCase {
 
         let restored = await store.restoreAccountSession(session, for: serverA)
         XCTAssertTrue(restored)
+        // Restoring a rollback snapshot keeps the runtime sign-out block in
+        // place; verify the durable credentials and proof through AccountStore.
+        let restoredAccount = try XCTUnwrap(try AccountStore(keychain: keychain, defaults: defaults).accounts(onServer: serverA).first)
+        XCTAssertEqual(restoredAccount.accessToken, "access-1")
+        XCTAssertEqual(storedProfileProof(for: serverA), "proof-1")
         let restoredAccess = await store.getAccessToken()
         let restoredProof = await store.getProfileToken()
-        XCTAssertEqual(restoredAccess, "access-1")
-        XCTAssertEqual(restoredProof, "proof-1")
+        XCTAssertNil(restoredAccess)
+        XCTAssertNil(restoredProof)
 
         let backToSignedOut = await store.restoreAccountSession(signedOut, for: serverA)
         XCTAssertTrue(backToSignedOut)
+        let signedOutAccounts = try AccountStore(keychain: keychain, defaults: defaults).accounts(onServer: serverA)
+        XCTAssertTrue(signedOutAccounts.isEmpty)
         let signedOutAccess = await store.getAccessToken()
         XCTAssertNil(signedOutAccess)
 

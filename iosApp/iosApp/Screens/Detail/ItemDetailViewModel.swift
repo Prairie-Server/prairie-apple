@@ -269,20 +269,9 @@ class ItemDetailViewModel {
     // Version / Audio / Subtitle picks survive those round trips instead of
     // being reset every time the detail task restarts. The phone page keeps
     // its own per-visit copies in ItemDetailPhoneContent.
-    var preferredVersionFileId: Int?
-    /// The edition picked on the page; nil opens on the last-played one.
-    var preferredEditionId: String?
-    var preferredAudioTrackIndex: Int?
-    var preferredSubtitleTrackIndex: Int?
-    /// Distinguishes a selector choice from a server-derived launch seed so
-    /// enabling device caption settings can discard only the latter.
-    var preferredSubtitleTrackWasManuallySelected = false
-    var preferredNextUpFileId: Int?
-    var preferredNextUpEditionId: String?
-    var preferredNextUpAudioTrackIndex: Int?
-    var preferredNextUpSubtitleTrackIndex: Int?
-    /// As `preferredSubtitleTrackWasManuallySelected`, for the selected episode.
-    var preferredNextUpSubtitleTrackWasManuallySelected = false
+    var selection = DetailPlaybackSelection()
+    /// As `selection`, for the selected episode.
+    var nextUpSelection = DetailPlaybackSelection()
     #endif
 
     // Track the series contentId for season/episode loading
@@ -695,8 +684,12 @@ class ItemDetailViewModel {
                 // Re-point at the freshly-loaded instance of the same
                 // season so its progress counters are current, without
                 // re-fetching the episode rail the user is looking at.
-                selectedSeason = seasons.first(where: { $0.seasonNumber == keepSeason })
-                    ?? selectedSeason
+                if let retained = seasons.first(where: { $0.seasonNumber == keepSeason }) {
+                    selectedSeason = retained
+                } else if seasonsLoadState == .loaded, let fallback = preferredInitialSeason(seasons: seasons) {
+                    await selectSeason(fallback, forceRefresh: true, coalescesMetadataRequest: coalescesMetadataRequests,
+                                       fetchEpisodes: fetchEpisodes)
+                }
             }
         }
     }
@@ -1896,19 +1889,6 @@ class ItemDetailViewModel {
         }
     }
 
-    /// Series overview action: mutate the season currently selected in the
-    /// pill row, not the whole series. The server already fans a season
-    /// mutation out to its episodes; refreshing the season + episode payloads
-    /// keeps every checkmark and next-up calculation consistent afterward.
-    func toggleSelectedSeasonWatched() async {
-        guard let selectedSeason else { return }
-        let outcome = await setSeasonWatched(
-            selectedSeason,
-            played: !(selectedSeason.userData?.played ?? false)
-        )
-        personalStateNotice = PersonalStateNotice(outcome)
-    }
-
     /// Capture the menu's season rather than consulting selection after the
     /// request: the user can keep browsing while a watched update is in flight.
     func setSeasonWatched(_ season: Season, played: Bool) async -> PersonalStateOutcome {
@@ -1957,6 +1937,11 @@ class ItemDetailViewModel {
     private func refreshWatchedSeries(seriesId: String) async {
         guard seriesContentId == seriesId, !Task.isCancelled,
               let selectedNumber = selectedSeason?.seasonNumber else { return }
+        invalidateEpisodePages(seriesId: seriesId, keeping: selectedNumber)
+        await refreshWatchedSeason(seriesId: seriesId, seasonNumber: selectedNumber)
+    }
+
+    private func invalidateEpisodePages(seriesId: String, keeping selectedNumber: Int?) {
         #if !os(tvOS)
         // A page read before the write must not land after this refresh.
         stopEpisodePagePrefetch()
@@ -1971,8 +1956,31 @@ class ItemDetailViewModel {
         // Restarts the rail's neighbour load, cancelling any read begun before the write.
         episodePagesRevision &+= 1
         #endif
-        await refreshWatchedSeason(seriesId: seriesId, seasonNumber: selectedNumber)
     }
+
+    #if os(iOS)
+    func reloadAfterCuration(
+        contentId: String,
+        fetchDetail: (@Sendable (String) async throws -> ItemDetail)? = nil,
+        fetchSeasons: (@Sendable (String) async throws -> SeasonsResponse)? = nil,
+        fetchEpisodes: (@Sendable (String, Int) async throws -> EpisodesResponse)? = nil
+    ) async {
+        let selected = seriesContentId == contentId ? selectedSeason?.seasonNumber : nil
+        if seriesContentId == contentId {
+            episodeLoadGeneration += 1
+            invalidateEpisodePages(seriesId: contentId, keeping: nil)
+        }
+        let selectionGeneration = episodeLoadGeneration
+        await loadDetail(contentId: contentId, preserveSeasonSelection: true, coalescesMetadataRequests: false,
+                         fetchDetail: fetchDetail, fetchSeasons: fetchSeasons, fetchEpisodes: fetchEpisodes)
+        // Preserving a season refreshes its heading only. Fetch its rows too,
+        // unless a later selection or refresh has already taken ownership.
+        guard let selected, seriesContentId == contentId, selectionGeneration == episodeLoadGeneration,
+              selectedSeason?.seasonNumber == selected, !Task.isCancelled else { return }
+        await loadEpisodes(seriesId: contentId, seasonNumber: selected, refreshFavoriteStates: false,
+                           coalescesMetadataRequest: false, fetchEpisodes: fetchEpisodes)
+    }
+    #endif
 
     private func refreshWatchedSeason(seriesId: String, seasonNumber: Int) async {
         guard seriesContentId == seriesId, !Task.isCancelled else { return }
@@ -2211,6 +2219,10 @@ extension ItemDetail {
             episodeNumber: episodeNumber,
             episodeCount: episodeCount,
             airDate: airDate,
+            airTime: airTime,
+            airTimezone: airTimezone,
+            folderPaths: folderPaths,
+            lockedFields: lockedFields,
             episodeLabels: episodeLabels,
             isSpecials: isSpecials,
             userData: userData,

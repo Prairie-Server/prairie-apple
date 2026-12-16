@@ -374,10 +374,10 @@ final class NetworkingBoxSetGateFillTests: XCTestCase {
     // MARK: - Theme music and row-limit edges
 
     func testThemeMusicSettingAndWriteFailureMessages() {
-        let setting = ThemeMusicSetting(enabled: true, loop: false)
-        XCTAssertTrue(setting.enabled)
+        let setting = ThemeMusicSetting(effective: EffectiveSettingValuesResponse(settings: [], revision: 1))
+        XCTAssertFalse(setting.enabled)
         XCTAssertFalse(setting.loop)
-        XCTAssertNotEqual(setting, ThemeMusicSetting(enabled: true, loop: true))
+        XCTAssertEqual(setting, ThemeMusicSetting(effective: EffectiveSettingValuesResponse(settings: [], revision: 1)))
 
         XCTAssertTrue(ThemeMusicPreferences.writeFailureMessage(
             for: SettingsAPIError.transport(description: "offline")).contains("connection"))

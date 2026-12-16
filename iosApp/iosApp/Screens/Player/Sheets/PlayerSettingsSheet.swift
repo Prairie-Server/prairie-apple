@@ -1,6 +1,6 @@
 import SwiftUI
 
-#if os(iOS)
+#if os(iOS) || os(macOS)
 /// `Stepper` with a trailing value label that commits on every step.
 private struct RangeSpinner<Value: Strideable>: View {
     let title: LocalizedStringResource
@@ -26,12 +26,12 @@ private struct RangeSpinner<Value: Strideable>: View {
     }
 }
 
-/// iOS in-player settings sheet, presented from `MobilePlayerControls`.
+/// In-player settings, presented from `MobilePlayerControls` on iOS and from
+/// the control bar's settings popover on the Mac.
 /// Changes apply immediately: each row writes one setting through the view
 /// model. Quality and subtitle appearance open sub-pages; the playback stats
 /// have one section, with the overlay switch and a page of every stat. tvOS
-/// uses `TVPlayerInfoHUD`; macOS uses the control bar's menus
-/// (`MacPlayerMenus`) and `MacPlaybackInfoView`.
+/// uses `TVPlayerInfoHUD`.
 struct PlayerSettingsSheet: View {
     let viewModel: PlayerViewModel
     let sleepTimer: SleepTimer
@@ -56,7 +56,7 @@ struct PlayerSettingsSheet: View {
                 statsSection
             }
             .navigationTitle(Text(.playerSettingsSheetTitle))
-            .navigationBarTitleDisplayMode(.inline)
+            .prairieNavigationTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
@@ -153,7 +153,7 @@ struct PlayerSettingsSheet: View {
             }
         }
         .navigationTitle(Text(.optionsQuality))
-        .navigationBarTitleDisplayMode(.inline)
+        .prairieNavigationTitleDisplayMode(.inline)
     }
 
     @ViewBuilder
@@ -357,7 +357,7 @@ struct PlayerSettingsSheet: View {
             .disabled(matchesSystem)
         }
         .navigationTitle(Text(.playerSubtitlesAppearanceTitle))
-        .navigationBarTitleDisplayMode(.inline)
+        .prairieNavigationTitleDisplayMode(.inline)
     }
 
     private var subtitleBrightnessPage: some View {
@@ -422,7 +422,7 @@ struct PlayerSettingsSheet: View {
             .disabled(matchesSystem)
         }
         .navigationTitle(Text(.playerSubtitlesBrightness))
-        .navigationBarTitleDisplayMode(.inline)
+        .prairieNavigationTitleDisplayMode(.inline)
     }
 
     private func brightnessField(for range: SubtitleDynamicRange, label: String) -> some View {
@@ -461,32 +461,30 @@ struct PlayerSettingsSheet: View {
         }
     }
 
-    private static let speedOptions: [Double] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
-
     /// How the title plays: its speed, what follows it, and when to stop.
     private var playbackSection: some View {
         Section {
             if !viewModel.isWatchPartyPlayback {
                 Picker(selection: Binding(
-                    get: { Self.speedOptions.min(by: {
-                        abs($0 - viewModel.settings.playbackSpeed) < abs($1 - viewModel.settings.playbackSpeed)
-                    }) ?? 1.0 },
+                    get: { viewModel.effectivePlaybackSpeed },
                     set: { viewModel.setPlaybackSpeed($0) }
                 )) {
-                    ForEach(Self.speedOptions, id: \.self) { speed in
-                        Text(verbatim: LocaleFormat.rate(speed)).tag(speed)
+                    ForEach(viewModel.playbackSpeedChoices, id: \.self) { speed in
+                        Text(verbatim: PlaybackSpeedOptions.label(speed)).tag(speed)
                     }
                 } label: {
                     Text(.playerSettingsSpeed)
                 }
 
-                Toggle(isOn: Binding(
-                    get: { viewModel.settings.autoPlayNextEpisode },
-                    set: { viewModel.settings.setAutoPlayNextEpisode($0) }
-                )) {
-                    Text(.settingsControlAutoplay)
+                if viewModel.nextUpOffersAutoPlay {
+                    Toggle(isOn: Binding(
+                        get: { viewModel.settings.autoPlayNextEpisode },
+                        set: { viewModel.setNextUpAutoPlayEnabled($0) }
+                    )) {
+                        Text(.settingsControlAutoplay)
+                    }
+                    .tint(.prairieSwitchOn)
                 }
-                .tint(.prairieSwitchOn)
             }
 
             sleepTimerPicker
@@ -539,7 +537,7 @@ struct PlayerSettingsSheet: View {
             }
         }
         .navigationTitle(Text(.playerHudTechnicalDetails))
-        .navigationBarTitleDisplayMode(.inline)
+        .prairieNavigationTitleDisplayMode(.inline)
     }
 
     @ViewBuilder

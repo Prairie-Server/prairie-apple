@@ -584,30 +584,7 @@ final class SettingValuesAPITests: XCTestCase {
 
     func testConcurrentScopedUnauthorizedResponsesShareOneRotatingRefresh() async throws {
         routeConcurrentScopedRefresh()
-        let suiteName = "settings-refresh-single-flight-\(UUID().uuidString)"
-        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock {
-            UserDefaults().removePersistentDomain(forName: suiteName)
-        }
-        let tokenStore = TokenStore(
-            keychain: SharedKeychain(
-                service: "SettingValuesRefreshSingleFlightTests.\(UUID().uuidString)",
-                accessGroup: nil
-            ),
-            defaults: SharedDefaults(suite: suite, standard: suite)
-        )
-        let identity = HTTPRequestIdentity(
-            serverId: "server-a",
-            serverURL: "http://settings-test.invalid",
-            profileId: "profile-a",
-            clientFamily: "mobile"
-        )
-        await tokenStore.switchActiveServer(serverId: identity.serverId)
-        await tokenStore.setServerUrl(identity.serverURL)
-        await tokenStore.setProfileId(identity.profileId)
-        await tokenStore.saveTokens(accessToken: "fake", refreshToken: "dummy")
-
-        let http = HTTPClient(session: stub.makeSession(), tokenStore: tokenStore)
+        let (tokenStore, identity, http) = try await makeRefreshHarness(testName: "RefreshSingleFlight")
         async let first = http.requestData(
             method: "GET",
             path: "/api/v2/settings/contract/capabilities",
@@ -633,38 +610,8 @@ final class SettingValuesAPITests: XCTestCase {
 
     func testScopedAndOrdinaryUnauthorizedResponsesShareAccountRefreshFlight() async throws {
         routeMixedRefreshFlight(refresh: .json(SettingsWire.rotatedTokens))
-        let suiteName = "settings-refresh-mixed-flight-\(UUID().uuidString)"
-        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock {
-            UserDefaults().removePersistentDomain(forName: suiteName)
-        }
-        let tokenStore = TokenStore(
-            keychain: SharedKeychain(
-                service: "SettingValuesMixedRefreshTests.\(UUID().uuidString)",
-                accessGroup: nil
-            ),
-            defaults: SharedDefaults(suite: suite, standard: suite)
-        )
-        let identity = HTTPRequestIdentity(
-            serverId: "server-a",
-            serverURL: "http://settings-test.invalid",
-            profileId: "profile-a",
-            clientFamily: "mobile"
-        )
-        await tokenStore.switchActiveServer(serverId: identity.serverId)
-        await tokenStore.setServerUrl(identity.serverURL)
-        await tokenStore.setProfileId(identity.profileId)
-        await tokenStore.saveTokens(accessToken: "fake", refreshToken: "dummy")
-
-        let http = HTTPClient(session: stub.makeSession(), tokenStore: tokenStore)
-        let sessionExpiredCount = LockedCounter()
-        let observer = NotificationCenter.default.addObserver(
-            forName: .prairieSessionExpired,
-            object: nil,
-            queue: nil
-        ) { _ in
-            sessionExpiredCount.increment()
-        }
+        let (tokenStore, identity, http) = try await makeRefreshHarness(testName: "MixedRefresh")
+        let (sessionExpiredCount, observer) = observeSessionExpiry()
         defer { NotificationCenter.default.removeObserver(observer) }
 
         async let scoped = http.requestData(
@@ -695,28 +642,7 @@ final class SettingValuesAPITests: XCTestCase {
     func testFailedScopedRefreshExpiresOrdinaryJoinerWithoutAnonymousRetry() async throws {
         let release = StubURLProtocol.Gate()
         routeMixedRefreshFlight(refresh: .json(SettingsWire.invalidToken, status: 401), heldBy: release)
-        let suiteName = "settings-refresh-mixed-failure-\(UUID().uuidString)"
-        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock {
-            UserDefaults().removePersistentDomain(forName: suiteName)
-        }
-        let tokenStore = TokenStore(
-            keychain: SharedKeychain(
-                service: "SettingValuesMixedRefreshFailureTests.\(UUID().uuidString)",
-                accessGroup: nil
-            ),
-            defaults: SharedDefaults(suite: suite, standard: suite)
-        )
-        let identity = HTTPRequestIdentity(
-            serverId: "server-a",
-            serverURL: "http://settings-test.invalid",
-            profileId: "profile-a",
-            clientFamily: "mobile"
-        )
-        await tokenStore.switchActiveServer(serverId: identity.serverId)
-        await tokenStore.setServerUrl(identity.serverURL)
-        await tokenStore.setProfileId(identity.profileId)
-        await tokenStore.saveTokens(accessToken: "fake", refreshToken: "dummy")
+        let (tokenStore, identity) = try await makeRefreshAccount(testName: "MixedRefreshFailure")
 
         let joined = expectation(description: "ordinary 401 joined the scoped refresh")
         joined.assertForOverFulfill = false
@@ -729,14 +655,7 @@ final class SettingValuesAPITests: XCTestCase {
                 }
             }
         )
-        let sessionExpiredCount = LockedCounter()
-        let observer = NotificationCenter.default.addObserver(
-            forName: .prairieSessionExpired,
-            object: nil,
-            queue: nil
-        ) { _ in
-            sessionExpiredCount.increment()
-        }
+        let (sessionExpiredCount, observer) = observeSessionExpiry()
         defer { NotificationCenter.default.removeObserver(observer) }
 
         async let scoped: HTTPRawResponse = http.requestData(
@@ -778,14 +697,7 @@ final class SettingValuesAPITests: XCTestCase {
 
     func testTransientScopedRefreshFailurePreservesCredentialsWithoutExpiryAndCanRetry() async throws {
         let harness = try await makeRefreshHarness(testName: "TransientRefresh")
-        let sessionExpiredCount = LockedCounter()
-        let observer = NotificationCenter.default.addObserver(
-            forName: .prairieSessionExpired,
-            object: nil,
-            queue: nil
-        ) { _ in
-            sessionExpiredCount.increment()
-        }
+        let (sessionExpiredCount, observer) = observeSessionExpiry()
         defer { NotificationCenter.default.removeObserver(observer) }
 
         for status in [429, 503] {
@@ -846,14 +758,7 @@ final class SettingValuesAPITests: XCTestCase {
     func testMalformedSuccessfulScopedRefreshDoesNotMarkServerUnreachable() async throws {
         routeMixedRefreshFlight(refresh: .json(SettingsWire.malformedTokens))
         let harness = try await makeRefreshHarness(testName: "MalformedRefresh")
-        let sessionExpiredCount = LockedCounter()
-        let observer = NotificationCenter.default.addObserver(
-            forName: .prairieSessionExpired,
-            object: nil,
-            queue: nil
-        ) { _ in
-            sessionExpiredCount.increment()
-        }
+        let (sessionExpiredCount, observer) = observeSessionExpiry()
         defer { NotificationCenter.default.removeObserver(observer) }
         await MainActor.run {
             ConnectionMonitor.shared.noteServerResponded()
@@ -917,21 +822,10 @@ final class SettingValuesAPITests: XCTestCase {
         let release = routeHeldOrdinaryUnauthorized()
         let harness = try await makeRefreshHarness(testName: "UnauthorizedServerSwitch")
 
-        let requestTask = Task {
-            try await harness.http.requestData(
-                method: "GET",
-                path: "/api/v2/settings/contract/capabilities"
-            )
-        }
-        do {
-            try await stub.waitForRequest(
-                timeout: .seconds(2),
-                where: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
-            )
-        } catch {
-            await release.open()
-            return XCTFail("ordinary request did not reach the delayed 401")
-        }
+        let requestTask = try await startCapabilitiesRequest(
+            harness.http,
+            waitingFor: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
+        ) { await release.open() }
 
         // Keep the same origin so only the captured server-account ID can
         // prevent B's token from being treated as a successful refresh of A.
@@ -962,21 +856,10 @@ final class SettingValuesAPITests: XCTestCase {
         let release = routeHeldOrdinaryUnauthorized()
         let harness = try await makeRefreshHarness(testName: "UnauthorizedSameServerRelogin")
 
-        let requestTask = Task {
-            try await harness.http.requestData(
-                method: "GET",
-                path: "/api/v2/settings/contract/capabilities"
-            )
-        }
-        do {
-            try await stub.waitForRequest(
-                timeout: .seconds(2),
-                where: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
-            )
-        } catch {
-            await release.open()
-            return XCTFail("ordinary request did not reach the delayed 401")
-        }
+        let requestTask = try await startCapabilitiesRequest(
+            harness.http,
+            waitingFor: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
+        ) { await release.open() }
 
         await harness.tokenStore.clearTokens()
         await harness.tokenStore.saveTokens(
@@ -1004,22 +887,10 @@ final class SettingValuesAPITests: XCTestCase {
         let release = routeHeldOrdinaryUnauthorized()
         let harness = try await makeRefreshHarness(testName: "ScopedUnauthorizedSameServerRelogin")
 
-        let requestTask = Task {
-            try await harness.http.requestData(
-                method: "GET",
-                path: "/api/v2/settings/contract/capabilities",
-                requestIdentity: harness.identity
-            )
-        }
-        do {
-            try await stub.waitForRequest(
-                timeout: .seconds(2),
-                where: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
-            )
-        } catch {
-            await release.open()
-            return XCTFail("scoped request did not reach the delayed 401")
-        }
+        let requestTask = try await startCapabilitiesRequest(
+            harness.http, identity: harness.identity,
+            waitingFor: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
+        ) { await release.open() }
 
         await harness.tokenStore.clearTokens()
         await harness.tokenStore.saveTokens(
@@ -1048,21 +919,10 @@ final class SettingValuesAPITests: XCTestCase {
         let harness = try await makeRefreshHarness(testName: "UnauthorizedProfileSwitch")
         await harness.tokenStore.setProfileToken("decoy-token")
 
-        let requestTask = Task {
-            try await harness.http.requestData(
-                method: "GET",
-                path: "/api/v2/settings/contract/capabilities"
-            )
-        }
-        do {
-            try await stub.waitForRequest(
-                timeout: .seconds(2),
-                where: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
-            )
-        } catch {
-            await release.open()
-            return XCTFail("ordinary request did not reach the delayed 401")
-        }
+        let requestTask = try await startCapabilitiesRequest(
+            harness.http,
+            waitingFor: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
+        ) { await release.open() }
 
         await harness.tokenStore.setProfileId("profile-b")
         await harness.tokenStore.setProfileToken("gateway-token")
@@ -1085,21 +945,10 @@ final class SettingValuesAPITests: XCTestCase {
         let harness = try await makeRefreshHarness(testName: "PersistentToTemporary")
         await harness.tokenStore.setProfileToken("test-auth-token")
 
-        let requestTask = Task {
-            try await harness.http.requestData(
-                method: "GET",
-                path: "/api/v2/settings/contract/capabilities"
-            )
-        }
-        do {
-            try await stub.waitForRequest(
-                timeout: .seconds(2),
-                where: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
-            )
-        } catch {
-            await release.open()
-            return XCTFail("persistent request did not reach the delayed 401")
-        }
+        let requestTask = try await startCapabilitiesRequest(
+            harness.http,
+            waitingFor: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
+        ) { await release.open() }
 
         let temporary = TemporaryAuthScope(
             serverId: harness.identity.serverId,
@@ -1144,21 +993,10 @@ final class SettingValuesAPITests: XCTestCase {
         )
         await harness.tokenStore.beginTemporaryScope(temporary)
 
-        let requestTask = Task {
-            try await harness.http.requestData(
-                method: "GET",
-                path: "/api/v2/settings/contract/capabilities"
-            )
-        }
-        do {
-            try await stub.waitForRequest(
-                timeout: .seconds(2),
-                where: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
-            )
-        } catch {
-            await release.open()
-            return XCTFail("temporary request did not reach the delayed 401")
-        }
+        let requestTask = try await startCapabilitiesRequest(
+            harness.http,
+            waitingFor: StubURLProtocol.method("GET", path: SettingsWire.capabilities)
+        ) { await release.open() }
 
         _ = await harness.tokenStore.endTemporaryScope()
         await release.open()
@@ -1999,31 +1837,13 @@ final class SettingValuesAPITests: XCTestCase {
     func testOrdinaryRefreshLateSuccessCannotWriteAcrossServerSwitch() async throws {
         let held = routeHeldOrdinaryRefresh()
         let harness = try await makeRefreshHarness(testName: "RefreshServerSwitch")
-        let sessionExpiredCount = LockedCounter()
-        let observer = NotificationCenter.default.addObserver(
-            forName: .prairieSessionExpired,
-            object: nil,
-            queue: nil
-        ) { _ in
-            sessionExpiredCount.increment()
-        }
+        let (sessionExpiredCount, observer) = observeSessionExpiry()
         defer { NotificationCenter.default.removeObserver(observer) }
 
-        let requestTask = Task {
-            try await harness.http.requestData(
-                method: "GET",
-                path: "/api/v2/settings/contract/capabilities"
-            )
-        }
-        do {
-            try await stub.waitForRequest(
-                timeout: .seconds(2),
-                where: StubURLProtocol.method("POST", path: SettingsWire.refresh)
-            )
-        } catch {
-            await held.release(status: 503)
-            return XCTFail("ordinary refresh did not reach the delayed response")
-        }
+        let requestTask = try await startCapabilitiesRequest(
+            harness.http,
+            waitingFor: StubURLProtocol.method("POST", path: SettingsWire.refresh)
+        ) { await held.release(status: 503) }
 
         await harness.tokenStore.switchActiveServer(serverId: "server-b")
         await harness.tokenStore.setServerUrl("http://settings-test.invalid/server-b")
@@ -2052,31 +1872,13 @@ final class SettingValuesAPITests: XCTestCase {
     func testOrdinaryRefreshLateSuccessCannotRestoreSignedOutSession() async throws {
         let held = routeHeldOrdinaryRefresh()
         let harness = try await makeRefreshHarness(testName: "RefreshSignOut")
-        let sessionExpiredCount = LockedCounter()
-        let observer = NotificationCenter.default.addObserver(
-            forName: .prairieSessionExpired,
-            object: nil,
-            queue: nil
-        ) { _ in
-            sessionExpiredCount.increment()
-        }
+        let (sessionExpiredCount, observer) = observeSessionExpiry()
         defer { NotificationCenter.default.removeObserver(observer) }
 
-        let requestTask = Task {
-            try await harness.http.requestData(
-                method: "GET",
-                path: "/api/v2/settings/contract/capabilities"
-            )
-        }
-        do {
-            try await stub.waitForRequest(
-                timeout: .seconds(2),
-                where: StubURLProtocol.method("POST", path: SettingsWire.refresh)
-            )
-        } catch {
-            await held.release(status: 503)
-            return XCTFail("ordinary refresh did not reach the delayed response")
-        }
+        let requestTask = try await startCapabilitiesRequest(
+            harness.http,
+            waitingFor: StubURLProtocol.method("POST", path: SettingsWire.refresh)
+        ) { await held.release(status: 503) }
 
         await harness.tokenStore.clearTokens()
         await held.release(status: 200)
@@ -2097,31 +1899,13 @@ final class SettingValuesAPITests: XCTestCase {
     func testOrdinaryRejectedRefreshCannotClearNewerCredentials() async throws {
         let held = routeHeldOrdinaryRefresh()
         let harness = try await makeRefreshHarness(testName: "RefreshNewerToken")
-        let sessionExpiredCount = LockedCounter()
-        let observer = NotificationCenter.default.addObserver(
-            forName: .prairieSessionExpired,
-            object: nil,
-            queue: nil
-        ) { _ in
-            sessionExpiredCount.increment()
-        }
+        let (sessionExpiredCount, observer) = observeSessionExpiry()
         defer { NotificationCenter.default.removeObserver(observer) }
 
-        let requestTask = Task {
-            try await harness.http.requestData(
-                method: "GET",
-                path: "/api/v2/settings/contract/capabilities"
-            )
-        }
-        do {
-            try await stub.waitForRequest(
-                timeout: .seconds(2),
-                where: StubURLProtocol.method("POST", path: SettingsWire.refresh)
-            )
-        } catch {
-            await held.release(status: 503)
-            return XCTFail("ordinary refresh did not reach the delayed response")
-        }
+        let requestTask = try await startCapabilitiesRequest(
+            harness.http,
+            waitingFor: StubURLProtocol.method("POST", path: SettingsWire.refresh)
+        ) { await held.release(status: 503) }
 
         await harness.tokenStore.saveTokens(
             accessToken: "placeholder",
@@ -2145,30 +1929,7 @@ final class SettingValuesAPITests: XCTestCase {
     }
 
     func testScopedRefreshPersistsServerAccountRotationAcrossProfileChange() async throws {
-        let suiteName = "settings-refresh-profile-switch-\(UUID().uuidString)"
-        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock {
-            UserDefaults().removePersistentDomain(forName: suiteName)
-        }
-        let keychain = SharedKeychain(
-            service: "SettingValuesRefreshProfileTests.\(UUID().uuidString)",
-            accessGroup: nil
-        )
-        let tokenStore = TokenStore(
-            keychain: keychain,
-            defaults: SharedDefaults(suite: suite, standard: suite)
-        )
-        let identity = HTTPRequestIdentity(
-            serverId: "server-a",
-            serverURL: "http://settings-test.invalid",
-            profileId: "profile-a",
-            clientFamily: "mobile"
-        )
-
-        await tokenStore.switchActiveServer(serverId: identity.serverId)
-        await tokenStore.setServerUrl(identity.serverURL)
-        await tokenStore.setProfileId(identity.profileId)
-        await tokenStore.saveTokens(accessToken: "fake", refreshToken: "dummy")
+        let (tokenStore, identity) = try await makeRefreshAccount(testName: "RefreshProfile")
         await tokenStore.setProfileToken("example")
 
         // The account refresh began under profile A, but profile B became
@@ -2195,30 +1956,7 @@ final class SettingValuesAPITests: XCTestCase {
     }
 
     func testScopedRefreshRejectsChangedServerAccountAndTemporaryScope() async throws {
-        let suiteName = "settings-refresh-account-boundary-\(UUID().uuidString)"
-        let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock {
-            UserDefaults().removePersistentDomain(forName: suiteName)
-        }
-        let keychain = SharedKeychain(
-            service: "SettingValuesRefreshBoundaryTests.\(UUID().uuidString)",
-            accessGroup: nil
-        )
-        let tokenStore = TokenStore(
-            keychain: keychain,
-            defaults: SharedDefaults(suite: suite, standard: suite)
-        )
-        let identity = HTTPRequestIdentity(
-            serverId: "server-a",
-            serverURL: "http://settings-test.invalid",
-            profileId: "profile-a",
-            clientFamily: "mobile"
-        )
-
-        await tokenStore.switchActiveServer(serverId: identity.serverId)
-        await tokenStore.setServerUrl(identity.serverURL)
-        await tokenStore.setProfileId(identity.profileId)
-        await tokenStore.saveTokens(accessToken: "fake", refreshToken: "dummy")
+        let (tokenStore, identity) = try await makeRefreshAccount(testName: "RefreshBoundary")
 
         let originalAccountValue = await tokenStore.refreshAccountIdentity()
         let originalAccount = try XCTUnwrap(originalAccountValue)
@@ -2495,11 +2233,7 @@ final class SettingValuesAPITests: XCTestCase {
         return PrairieAPI(http: http, tokenStore: tokenStore)
     }
 
-    private func makeRefreshHarness(testName: String) async throws -> (
-        tokenStore: TokenStore,
-        identity: HTTPRequestIdentity,
-        http: HTTPClient
-    ) {
+    private func makeRefreshAccount(testName: String) async throws -> (TokenStore, HTTPRequestIdentity) {
         let suiteName = "settings-refresh-\(testName)-\(UUID().uuidString)"
         let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         addTeardownBlock {
@@ -2522,7 +2256,49 @@ final class SettingValuesAPITests: XCTestCase {
         await tokenStore.setServerUrl(identity.serverURL)
         await tokenStore.setProfileId(identity.profileId)
         await tokenStore.saveTokens(accessToken: "fake", refreshToken: "dummy")
+        return (tokenStore, identity)
+    }
 
+    private func observeSessionExpiry() -> (LockedCounter, NSObjectProtocol) {
+        let sessionExpiredCount = LockedCounter()
+        let observer = NotificationCenter.default.addObserver(
+            forName: .prairieSessionExpired,
+            object: nil,
+            queue: nil
+        ) { _ in
+            sessionExpiredCount.increment()
+        }
+        return (sessionExpiredCount, observer)
+    }
+
+    /// Return the in-flight request once the stub has seen the expected GET or
+    /// refresh. On timeout, unblock its delayed response before failing the test.
+    private func startCapabilitiesRequest(
+        _ http: HTTPClient,
+        identity: HTTPRequestIdentity? = nil,
+        waitingFor matcher: @escaping StubURLProtocol.Matcher,
+        onTimeout: () async -> Void
+    ) async throws -> Task<HTTPRawResponse, Error> {
+        let task = Task {
+            try await http.requestData(
+                method: "GET", path: SettingsWire.capabilities, requestIdentity: identity
+            )
+        }
+        do {
+            try await stub.waitForRequest(timeout: .seconds(2), where: matcher)
+            return task
+        } catch {
+            await onTimeout()
+            throw error
+        }
+    }
+
+    private func makeRefreshHarness(testName: String) async throws -> (
+        tokenStore: TokenStore,
+        identity: HTTPRequestIdentity,
+        http: HTTPClient
+    ) {
+        let (tokenStore, identity) = try await makeRefreshAccount(testName: testName)
         let http = HTTPClient(session: stub.makeSession(), tokenStore: tokenStore)
         return (tokenStore, identity, http)
     }

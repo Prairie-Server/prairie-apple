@@ -144,13 +144,13 @@ final class NetworkingSmallStoresGateFillTests: XCTestCase {
     // MARK: - TitleArtPreferences
 
     func testTitleArtCacheKeyIsScopedByTheIdentity() {
-        let key = TitleArtPreferences.cacheKey(for: identity)
+        let key = identity.accountScopedKey(TitleArtPreferences.cachePrefix)
 
         XCTAssertTrue(key.hasPrefix(TitleArtPreferences.cachePrefix))
-        XCTAssertNotEqual(key, TitleArtPreferences.cacheKey(for: HTTPRequestIdentity(
+        XCTAssertNotEqual(key, HTTPRequestIdentity(
             serverId: "server-a", serverURL: Self.serverURL, profileId: "another-profile",
             clientFamily: AppleDeviceIdentity.current.clientFamily
-        )))
+        ).accountScopedKey(TitleArtPreferences.cachePrefix))
     }
 
     func testTitleArtTransportReturnsTheServersAnswers() async throws {

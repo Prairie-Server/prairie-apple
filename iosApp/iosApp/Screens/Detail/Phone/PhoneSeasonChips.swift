@@ -13,6 +13,10 @@ struct PhoneSeasonChips: View {
     var isUpdatingWatched = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(iOS)
+    @Environment(\.metadataSeries) private var metadataSeries
+    @Environment(\.browseLibraryId) private var metadataLibrary
+    #endif
     @Environment(\.locale) private var locale
     /// Under a centred column the chips centre too, while they fit.
     @Environment(\.detailUsesCenteredColumn) private var centersChips
@@ -99,12 +103,27 @@ struct PhoneSeasonChips: View {
             }
             .disabled(isUpdatingWatched || season.episodeCount == 0)
         }
+        #if os(iOS)
+        if let metadataSeries {
+            MetadataManageMenu(target: .from(season: season,
+                                              seriesDetail: metadataSeries, libraryId: metadataLibrary, locale: locale))
+        }
+        #endif
     }
 
     #if os(macOS)
+    private enum MacSeasonMetrics {
+        /// Width of a season's poster card on a series detail page.
+        static let cardWidth: CGFloat = 130
+        /// Outline around the selected season card.
+        static let selectionRingWidth: CGFloat = 2
+        /// Dimming of the seasons that are not selected.
+        static let unselectedOpacity: Double = 0.75
+    }
+
     private func posterCard(for season: Season) -> some View {
         let isSelected = selected?.id == season.id
-        let width = PrairieTheme.macSeasonCardWidth
+        let width = MacSeasonMetrics.cardWidth
         let size = CGSize(width: width, height: width * 1.5)
         let shape = RoundedRectangle(cornerRadius: PrairieTheme.cornerRadius, style: .continuous)
         return Button {
@@ -133,7 +152,7 @@ struct PhoneSeasonChips: View {
                 .overlay {
                     shape.strokeBorder(
                         isSelected ? Color.prairiePrimary : Color.clear,
-                        lineWidth: PrairieTheme.macHeroSelectionRingWidth
+                        lineWidth: MacSeasonMetrics.selectionRingWidth
                     )
                 }
                 .overlay(alignment: .topTrailing) {
@@ -157,7 +176,7 @@ struct PhoneSeasonChips: View {
                     .lineLimit(1)
             }
             .frame(width: size.width, alignment: .leading)
-            .opacity(isSelected ? 1 : PrairieTheme.macSeasonUnselectedOpacity)
+            .opacity(isSelected ? 1 : MacSeasonMetrics.unselectedOpacity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.prairieFlat)
