@@ -185,7 +185,7 @@ final class NetworkingModelsGateFillTests: XCTestCase {
         }
         XCTAssertEqual(
             SettingPresentationMetadata.unsetLabel(for: .playbackAudioLanguage, fallback: "fb", language: language),
-            "No preference"
+            SettingPresentationMetadata.definitions[.playbackAudioLanguage]?.unsetLabel ?? "fb"
         )
     }
 

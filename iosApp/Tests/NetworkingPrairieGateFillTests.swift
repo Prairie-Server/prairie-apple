@@ -406,13 +406,15 @@ final class NetworkingPrairieRegistryGateFillTests: XCTestCase {
     }
 
     private func makeRegistry(
-        persistenceOverride: (([ServerEntry], String?) -> Bool)? = nil
+        persistenceOverride: (([ServerEntry], String?) -> Bool)? = nil,
+        httpClient: HTTPClient = .shared
     ) -> ServerRegistry {
         ServerRegistry(
             defaults: defaults,
             keychain: keychain,
             launchPreferences: launchPreferences,
-            persistenceOverride: persistenceOverride
+            persistenceOverride: persistenceOverride,
+            httpClient: httpClient
         )
     }
 
@@ -511,26 +513,27 @@ final class NetworkingPrairieRegistryGateFillTests: XCTestCase {
     }
 
     func testGatedCommitSwitchSucceedsWithLiveLease() async throws {
-        let registry = makeRegistry()
+        let httpClient = HTTPClient()
+        let registry = makeRegistry(httpClient: httpClient)
         let id = ServerRegistry.serverId(for: "https://live-lease.example")
         registry.addOrUpdate(ServerEntry(
             id: id, url: "https://live-lease.example", fetchedName: "Live",
             lastUsedAt: Date()
         ))
-        guard let lease = await HTTPClient.shared.beginIdentityTransition() else {
+        guard let lease = await httpClient.beginIdentityTransition() else {
             XCTFail("expected identity transition lease")
             return
         }
         let installation = try? await pairingInstallation(serverId: id, origin: "https://live-lease.example")
         guard let installation else {
-            await HTTPClient.shared.endIdentityTransition(lease)
+            await httpClient.endIdentityTransition(lease)
             XCTFail("expected pairing installation")
             return
         }
         let committed = await registry.commitSwitchTo(serverId: id, holding: lease, installation: installation)
         // Always release before asserts so a failure cannot leave HTTPClient.shared
         // blocked for later suites (beginIdentityTransition queues, it does not fail).
-        await HTTPClient.shared.endIdentityTransition(lease)
+        await httpClient.endIdentityTransition(lease)
         XCTAssertTrue(committed)
         XCTAssertEqual(registry.activeServerId, id)
     }
