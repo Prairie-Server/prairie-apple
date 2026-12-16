@@ -563,6 +563,16 @@ final class NetworkingAccountGateFillTests: XCTestCase {
         AccountLocalData.endRemoval(second)
         AccountLocalData.endRemoval(second)
         XCTAssertTrue(AccountLocalData.permitsWrite(identity))
+
+        let committed = AccountLocalData.beginRemoval(serverId: serverId, localAccountId: accountId)
+        AccountLocalData.endRemoval(committed, committed: true)
+        let anonymous = HTTPRequestIdentity(
+            serverId: serverId,
+            serverURL: "https://\(serverId).example",
+            profileId: "default",
+            clientFamily: "test"
+        )
+        XCTAssertTrue(AccountLocalData.permitsWrite(anonymous))
     }
 
     @MainActor
