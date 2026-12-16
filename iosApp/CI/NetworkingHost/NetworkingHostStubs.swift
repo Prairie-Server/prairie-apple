@@ -8,6 +8,23 @@ final class SessionConfiguration {
     var generation: UInt64 = 0
     var owner: HTTPRequestIdentity?
 
+    struct Layout {
+        var requests: Bool?
+        var shuffle: [String]?
+        var metadataSettings: Bool?
+        var collectionGroups: Bool?
+        var ratings: Set<String>?
+        var downloads: DownloadCapability.Access?
+        var subtitleSearch: Bool?
+        var themeSettings: Bool?
+        var watchParty: Bool?
+        var advisorySettings: Bool?
+    }
+    var layout = Layout()
+
+    func record(_ change: (inout Layout) -> Void) { change(&layout) }
+    func seed() {}
+
     static func trace(_ event: String) { _ = event }
 
     func invalidateSettings(
