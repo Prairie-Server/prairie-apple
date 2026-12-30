@@ -10,4 +10,4 @@ iosApp/Tests/LanDiscoveryTests.swift	1
 iosApp/Tests/LiveTVModelDecodingTests.swift	9
 iosApp/iosApp/Discovery/LanDiscovery.swift	3
 iosApp/iosApp/Networking/ConnectionMonitor.swift	1
-iosApp/iosApp/Networking/LiveTVModels.swift	1
+iosApp/iosApp/Networking/PrairieLiveTVModels.swift	1
