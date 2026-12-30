@@ -115,6 +115,8 @@ struct PrairieControlRemoteView: View {
     @State private var artwork = PrairieControlArtworkResolver()
     @State private var spoilers = EpisodeSpoilerPreferences.shared
     @State private var isShowingPicker = false
+    private var devices: PrairieRemoteDevices { .shared }
+    private func showRooms() { PrairieRemotePickerPresenter.present(session: controller.state?.sessionId) }
     @State private var volumeButtons = RemoteHardwareVolumeInterceptor()
 
     private var displayedContentId: String? {
@@ -137,6 +139,7 @@ struct PrairieControlRemoteView: View {
             pending: controller.pendingLaunch,
             resolvedPoster: artwork.posterSlot,
             resolvedBackdrop: artwork.backdropSlot,
+            resolvedTilePoster: artwork.tilePosterSlot,
             resolvedAspectRatio: artwork.posterAspectRatio,
             resolvedMatchesContent: artworkMatchesDisplayedContent
         )
@@ -228,9 +231,12 @@ struct PrairieControlRemoteView: View {
             }
             updateVolumeInterception()
         }
-        .onDisappear { volumeButtons.stop() }
+        .onDisappear {
+            volumeButtons.stop()
+        }
         .onChange(of: scenePhase) { updateVolumeInterception() }
         .onChange(of: hasActivePlayback) { updateVolumeInterception() }
+        .onChange(of: controller.pendingLaunch?.id) { updateVolumeInterception() }
         .onChange(of: controller.volumeIsMuteOnly) { updateVolumeInterception() }
         .task(id: displayedContentId) {
             await artwork.resolve(contentId: displayedContentId)
@@ -249,7 +255,7 @@ struct PrairieControlRemoteView: View {
     /// buttons to the phone, and without playback a press reaches nothing. A
     /// TV that can only mute has no level for the buttons to step.
     private func updateVolumeInterception() {
-        if scenePhase == .active, hasActivePlayback, !controller.volumeIsMuteOnly {
+        if scenePhase == .active, hasActivePlayback, controller.pendingLaunch == nil, !controller.volumeIsMuteOnly {
             volumeButtons.start()
         } else {
             volumeButtons.stop()
@@ -265,7 +271,9 @@ struct PrairieControlRemoteView: View {
                 state: controller.state,
                 pendingLaunch: controller.pendingLaunch,
                 clock: controller.clock,
-                targetName: controller.engagedTargetName,
+                targetName: devices.roomNames(playing: controller.state?.sessionId) ?? controller.engagedTargetName,
+                // A TV with an older app is not among the rooms. Its list would be empty.
+                onRooms: devices.roomNames(playing: controller.state?.sessionId) != nil ? showRooms : nil,
                 posterURL: foregroundPosterSlot?.url,
                 hidesPosterSpoiler: foregroundPosterSlot?.hidesSpoiler(with: spoilers.settings) == true,
                 posterAspectRatio: foregroundPosterAspectRatio,
@@ -299,6 +307,14 @@ struct PrairieControlRemoteView: View {
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.prairieSecondaryText)
+            if devices.isAvailable, let active = devices.activeSources.first {
+                let label = devices.activeSources.count == 1
+                    ? Text(.castPlayingOn(devices.roomNames(for: active)))
+                    : Text(.remoteDevicesTitle)
+                PrairieRemoteRoomsButton(label: label) {
+                    PrairieRemotePickerPresenter.present(session: active.sessionId)
+                }
+            }
         }
         .padding(32)
     }
@@ -360,6 +376,26 @@ struct PrairieControlRemoteView: View {
     }
 }
 
+/// The TV can offer either choice alone and in either order. Only a live
+/// play_next offer can advance from this panel, even if a next title is known.
+struct RemoteNextUp {
+    let title: String?
+    let seconds: Int?
+    let play: PrairieControlCommand
+    let keepWatching: PrairieControlCommand?
+
+    init?(actions: [PrairieControlContextAction], title: String?) {
+        guard let next = actions.first(where: { $0.name == "play_next" }) else { return nil }
+        let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.title = trimmed?.isEmpty == false ? trimmed : nil
+        seconds = next.remainingSeconds.flatMap { $0 > 0 ? $0 : nil }
+        play = PrairieControlCommand(name: .contextAction, value: next.id)
+        keepWatching = actions.first { $0.name == "keep_watching" }.map {
+            PrairieControlCommand(name: .contextAction, value: $0.id)
+        }
+    }
+}
+
 /// Pure presentational now-playing layout — no controller dependency, so it
 /// previews and tests cleanly with mock `PrairieControlPlaybackState`.
 struct RemoteNowPlayingContent: View {
@@ -367,6 +403,8 @@ struct RemoteNowPlayingContent: View {
     var pendingLaunch: PrairieControlPendingLaunch? = nil
     let clock: RemotePlaybackClock
     let targetName: String?
+    /// Opens the rooms picker, where the server has one.
+    var onRooms: (() -> Void)? = nil
     let posterURL: String?
     var hidesPosterSpoiler: Bool = false
     var posterAspectRatio: CGFloat = 2.0 / 3.0
@@ -385,8 +423,12 @@ struct RemoteNowPlayingContent: View {
     let onSetMuted: (Bool) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var scrubPreview: Double?
     @State private var scrubSettleTask: Task<Void, Never>?
+    @State private var volumePreview: Double?
+    @State private var volumePacer = RemoteVolumePacer()
 
     /// True while connecting, handing off, or loading the first frame of a
     /// newly chosen item on the TV.
@@ -423,11 +465,25 @@ struct RemoteNowPlayingContent: View {
             if Self.splits(proxy.size, isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone) {
                 splitLayout(in: proxy.size)
             } else {
-                stackedLayout
+                stackedLayout(in: proxy.size)
             }
+        }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                playingOnPill
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .prairieHorizontalOnlyAxis()
+            .prairieHiddenToolbarBackground()
         }
         .animation(transitionAnimation, value: isTransitioning)
         .animation(transitionAnimation, value: activeContentId)
+        .onChange(of: activeContentId) { clearInputPreviews() }
+        .onChange(of: pendingLaunch?.id) { clearInputPreviews() }
+        .onChange(of: isTransitioning) { clearInputPreviews() }
+        .onChange(of: state?.sessionId) { clearInputPreviews() }
+        .onDisappear { clearInputPreviews() }
     }
 
     /// A landscape phone window (Open Duo landscape, Closed Duo landscape, and
@@ -445,21 +501,46 @@ struct RemoteNowPlayingContent: View {
         posterAspectRatio > 0 ? posterAspectRatio : (2.0 / 3.0)
     }
 
-    private var stackedLayout: some View {
-        VStack(spacing: 0) {
-            artwork(maxWidth: nil, maxHeight: 300, cornerRadius: 16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.vertical, 12)
-            titleBlock(alignment: .center)
-            playingOnPill.padding(.top, 10)
-            scrubber.padding(.top, 24)
-            transport.padding(.top, 20)
-            volumeRow(fullWidth: false).padding(.top, 20)
-            secondaryControls(inGlassDock: false).padding(.top, 20)
-            errorRow
+    private var nextUp: RemoteNextUp? {
+        guard !isTransitioning, let state else { return nil }
+        return RemoteNextUp(actions: state.contextActions ?? [], title: state.nextEpisodeTitle)
+    }
+
+    private func stackedLayout(in size: CGSize) -> some View {
+        let compact = size.height < 680
+        return ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 0) {
+                artworkArea(maxWidth: nil, maxHeight: 300, cornerRadius: 16)
+                    .padding(.vertical, compact ? 6 : 12)
+                titleBlock(alignment: .center)
+                if let nextUp {
+                    nextUpPanel(nextUp)
+                        .padding(.top, compact ? 10 : 18)
+                }
+                scrubber.padding(.top, compact ? 12 : 24)
+                transport.padding(.top, compact ? 12 : 20)
+                volumeRow(fullWidth: false).padding(.top, compact ? 12 : 20)
+                secondaryControls(inGlassDock: false).padding(.top, compact ? 12 : 20)
+                errorRow
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 12)
+            .frame(minHeight: size.height)
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 12)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    // The artwork takes the space left above the controls. Keeping its ideal
+    // height small lets the console scroll only when the controls need it.
+    private func artworkArea(maxWidth: CGFloat?, maxHeight: CGFloat, cornerRadius: CGFloat) -> some View {
+        Color.clear
+            .frame(minHeight: 72)
+            .overlay {
+                artwork(maxWidth: maxWidth, maxHeight: maxHeight, cornerRadius: cornerRadius)
+            }
+            .overlay(alignment: .bottom) {
+                if nextUp == nil { contextualActions }
+            }
     }
 
     private func splitLayout(in size: CGSize) -> some View {
@@ -481,12 +562,23 @@ struct RemoteNowPlayingContent: View {
         }
 
         return HStack(alignment: .center, spacing: columnSpacing) {
-            artwork(
-                maxWidth: artMaxWidth,
-                maxHeight: artMaxHeight,
-                cornerRadius: isCompactHeight ? 16 : 22
-            )
-            .frame(maxWidth: isNarrowLandscape ? artMaxWidth : .infinity, maxHeight: .infinity)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 12) {
+                    artworkArea(
+                        maxWidth: artMaxWidth,
+                        maxHeight: artMaxHeight,
+                        cornerRadius: isCompactHeight ? 16 : 22
+                    )
+                    if let nextUp { nextUpPanel(nextUp) }
+                }
+                .frame(minHeight: max(0, size.height - 2 * verticalPadding))
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            // Let the artwork shadow fade past the column edges, but keep
+            // scrolled content inside the vertical bounds of the remote.
+            .scrollClipDisabled()
+            .clipShape(Rectangle().scale(x: 2, y: 1))
+            .frame(maxWidth: isNarrowLandscape ? artMaxWidth : .infinity)
 
             ViewThatFits(in: .vertical) {
                 splitControlsConsole(compact: isCompactHeight)
@@ -506,9 +598,7 @@ struct RemoteNowPlayingContent: View {
 
     private func splitControlsConsole(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            playingOnPill
             titleBlock(alignment: .leading)
-                .padding(.top, compact ? 6 : 10)
             scrubber
                 .padding(.top, compact ? 12 : 24)
             transport
@@ -544,19 +634,28 @@ struct RemoteNowPlayingContent: View {
                     AsyncImageView(url: posterURL, contentMode: .fill)
                         .episodeSpoilerBlur(hidesPosterSpoiler)
                 } else {
-                    Rectangle()
-                        .fill(Color.prairieSurfaceElevated)
-                        .overlay {
-                            Image(systemName: isTransitioning ? "appletvremote.gen4" : "tv")
+                    if isTransitioning {
+                        LinearGradient(colors: [Color.indigo.opacity(0.18), Color.prairiePrimary.opacity(0.18), Color.prairieSurface],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .overlay {
+                                GeometryReader { geo in
+                                    PrairieControlLoadingMark(size: min(geo.size.width * 0.46, geo.size.height * 0.5, 96))
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                }
+                            }
+                    } else {
+                        Color.prairieSurfaceElevated.overlay {
+                            Image(systemName: "tv")
                                 .font(.system(size: 36, weight: .medium))
-                                .foregroundStyle(isTransitioning ? Color.prairiePrimary : Color.prairieSecondaryText)
-                                .modifier(RemoteSymbolPulseModifier(isActive: isTransitioning && !reduceMotion))
+                                .foregroundStyle(Color.prairieSecondaryText)
                         }
+                    }
                 }
             }
             .id(posterURL ?? activeContentId ?? "placeholder")
-            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94)))
+            .transition(.opacity)
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: posterURL)
         .aspectRatio(aspectRatio, contentMode: .fit)
         .clipShape(shape)
         .overlay {
@@ -565,6 +664,103 @@ struct RemoteNowPlayingContent: View {
         .scaleEffect(isTransitioning && !reduceMotion ? 0.97 : 1.0)
         .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
         .frame(maxWidth: maxWidth, maxHeight: maxHeight)
+    }
+
+    private func nextUpPanel(_ prompt: RemoteNextUp) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Group {
+                    if let seconds = prompt.seconds {
+                        Label {
+                            Text(.watchPartyNextCountdown(LocaleFormat.integer(seconds, locale: locale)))
+                                .monospacedDigit()
+                        } icon: {
+                            Image(systemName: "timer")
+                        }
+                    } else {
+                        Text(.upNextHeading)
+                    }
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.prairieOnSurface.opacity(0.8))
+                if let title = prompt.title {
+                    Text(verbatim: title)
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(2)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            ViewThatFits(in: .horizontal) {
+                if dynamicTypeSize < .xxLarge {
+                    HStack(spacing: 10) { nextUpButtons(prompt) }
+                }
+                VStack(spacing: 8) { nextUpButtons(prompt) }
+            }
+            .font(.subheadline.weight(.semibold))
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(Color.prairieOnSurface)
+        .padding(14)
+        .frame(maxWidth: 480, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color.white.opacity(0.08), in: shape)
+        .overlay { shape.strokeBorder(.white.opacity(0.12), lineWidth: 1) }
+    }
+
+    @ViewBuilder
+    private func nextUpButtons(_ prompt: RemoteNextUp) -> some View {
+        Button {
+            onCommand(prompt.play)
+        } label: {
+            Label(.watchPartyNextPlayNow, systemImage: "play.fill")
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(Color.prairieBackground)
+                .background(Color.prairieOnSurface, in: Capsule())
+        }
+        if let keepWatching = prompt.keepWatching {
+            Button {
+                onCommand(keepWatching)
+            } label: {
+                Text(.upNextKeepWatching)
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(.white.opacity(0.12), in: Capsule())
+            }
+        }
+    }
+
+    private var contextualActions: some View {
+        let actions = isTransitioning ? [] : state?.contextActions ?? []
+        return ZStack {
+            HStack(spacing: 10) {
+                ForEach(actions) { action in
+                    if let label = action.label {
+                        Button {
+                            onCommand(PrairieControlCommand(name: .contextAction, value: action.id))
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(label).lineLimit(2)
+                                if let seconds = action.remainingSeconds, seconds > 0 {
+                                    Text(verbatim: LocaleFormat.integer(seconds)).monospacedDigit()
+                                        .contentTransition(.numericText(countsDown: true))
+                                }
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 44)
+                            .background(.regularMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .transition(.opacity)
+                    }
+                }
+            }
+            .foregroundStyle(Color.prairieOnSurface)
+            .padding(.bottom, 6)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: actions.map(\.id))
     }
 
     private var displayTitleText: Text {
@@ -616,7 +812,6 @@ struct RemoteNowPlayingContent: View {
                 Image(systemName: "appletvremote.gen4")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.prairiePrimary)
-                    .modifier(RemoteSymbolPulseModifier(isActive: !reduceMotion))
                 transitionStatusLabel
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.prairieOnSurface)
@@ -633,6 +828,12 @@ struct RemoteNowPlayingContent: View {
                     .strokeBorder(Color.prairiePrimary.opacity(0.4), lineWidth: 1)
             }
             .transition(.opacity)
+        } else if let onRooms {
+            let label = targetName.map { Text(.castPlayingOn($0)) } ?? Text(.remoteDevicesTitle)
+            let shortLabel = targetName.map { Text(verbatim: $0) } ?? label
+            PrairieRemoteRoomsButton(label: dynamicTypeSize >= .xLarge ? shortLabel : label, action: onRooms)
+                .accessibilityLabel(label)
+                .transition(.opacity)
         } else if let targetName, !targetName.isEmpty {
             HStack(spacing: 6) {
                 Image(systemName: "appletvremote.gen4")
@@ -742,10 +943,6 @@ struct RemoteNowPlayingContent: View {
                 commitScrub()
             }
         }
-        .onChange(of: activeContentId) { _, _ in
-            scrubSettleTask?.cancel()
-            scrubPreview = nil
-        }
     }
 
     /// Sends the scrubbed position once and releases the slider. Safe to
@@ -801,14 +998,10 @@ struct RemoteNowPlayingContent: View {
                 onTogglePlayPause()
             } label: {
                 ZStack {
-                    if isTransitioning {
-                        PrairieControlPulseHalo(diameter: 64, color: .prairieOnSurface)
-                            .transition(.opacity)
-                    }
                     Circle()
                         .fill(Color.prairieOnSurface)
                         .frame(width: 64, height: 64)
-                    if isLoadingOrBuffering {
+                    if isLoadingOrBuffering && !isTransitioning {
                         PrairieControlLoadingRing(
                             diameter: 28,
                             lineWidth: 3.2,
@@ -817,16 +1010,17 @@ struct RemoteNowPlayingContent: View {
                         )
                         .transition(.opacity)
                     } else {
-                        Image(systemName: clock.isPlaying() ? "pause.fill" : "play.fill")
+                        Image(systemName: !isTransitioning && clock.isPlaying() ? "pause.fill" : "play.fill")
                             .font(.system(size: 28, weight: .medium))
                             .foregroundStyle(Color.prairieBackground)
-                            .contentTransition(.symbolEffect(.replace))
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                             .transition(.opacity)
                     }
                 }
                 .frame(width: 74, height: 74)
             }
             .buttonStyle(RemoteCenterTransportButtonStyle())
+            .opacity(isTransitioning ? 0.42 : 1)
             .disabled(isTransitioning)
             .accessibilityLabel(
                 isLoadingOrBuffering
@@ -884,9 +1078,28 @@ struct RemoteNowPlayingContent: View {
         .buttonStyle(.plain)
     }
 
+    private func clearInputPreviews() {
+        scrubSettleTask?.cancel()
+        scrubPreview = nil
+        volumePacer.cancel()
+        volumePreview = nil
+    }
+
+    private func previewVolume(_ value: Double) {
+        guard !isTransitioning else { return }
+        volumePreview = value
+        volumePacer.move(to: value) {
+            volumePreview = nil
+            onSetVolume($0)
+        }
+    }
+
     private func volumeSlider(fullWidth: Bool) -> some View {
         HStack(spacing: 14) {
-            Button { onSetMuted(!isMuted) } label: {
+            Button {
+                volumePacer.flush()
+                onSetMuted(!isMuted)
+            } label: {
                 Image(systemName: isMuted || volumeLevel <= 0.001
                       ? "speaker.slash.fill" : "speaker.fill")
                     .font(.system(size: 18, weight: .medium))
@@ -896,10 +1109,11 @@ struct RemoteNowPlayingContent: View {
 
             Slider(
                 value: Binding(
-                    get: { isMuted ? 0 : volumeLevel },
-                    set: { onSetVolume($0) }
+                    get: { volumePreview ?? (isMuted ? 0 : volumeLevel) },
+                    set: { previewVolume($0) }
                 ),
-                in: 0...1
+                in: 0...1,
+                onEditingChanged: { if !$0 { volumePacer.flush() } }
             )
             .tint(Color.prairieOnSurface)
             .accessibilityLabel(Text(.remoteVolume))
@@ -968,6 +1182,8 @@ struct RemoteMenuModel: Equatable {
     let subtitleTracks: [PrairieControlTrack]
     let selectedAudioTrackId: Int64?
     let selectedSubtitleTrackId: Int64?
+    let subtitleDelay: Int?
+    let subtitlePosition: String?
     let qualityOptions: [PrairieControlOption]
     let activeQualityId: String
     let isQualitySwitching: Bool
@@ -979,6 +1195,8 @@ struct RemoteMenuModel: Equatable {
         subtitleTracks = state.subtitleTracks
         selectedAudioTrackId = state.selectedAudioTrackId
         selectedSubtitleTrackId = state.selectedSubtitleTrackId
+        subtitleDelay = state.supportsSubtitleDelay == true ? state.subtitleSyncMs : nil
+        subtitlePosition = state.supportsSubtitlePosition == true ? state.subtitlePosition : nil
         qualityOptions = state.qualityOptions
         activeQualityId = state.activeQualityId
         isQualitySwitching = state.isQualitySwitching
@@ -1004,9 +1222,9 @@ private struct RemoteOptionMenus: View, Equatable {
         HStack(alignment: .top, spacing: 8) {
             if !model.qualityOptions.isEmpty { qualityMenu }
             if !model.audioTracks.isEmpty { audioMenu }
-            // Subtitle delay and position stay on the TV's own player menu;
-            // from the couch the remote only switches the language.
-            if !model.subtitleTracks.isEmpty { subtitleMenu }
+            if !model.subtitleTracks.isEmpty || model.subtitleDelay != nil || model.subtitlePosition != nil {
+                subtitleMenu
+            }
             if model.supportsPlaybackSpeed { speedMenu }
         }
         // These menus open upward from the bottom of the screen, where iOS
@@ -1034,6 +1252,33 @@ private struct RemoteOptionMenus: View, Equatable {
                 Button { onCommand(.selectSubtitleTrack(track.trackId)) } label: {
                     Label(track.title, systemImage: model.selectedSubtitleTrackId == track.trackId ? "checkmark" : "captions.bubble")
                 }
+            }
+            if let delay = model.subtitleDelay {
+                let current = min(10_000, max(-10_000, delay))
+                Menu {
+                    ForEach([-500, -100, 0, 100, 500], id: \.self) { offset in
+                        let next = offset == 0 ? 0 : current + offset
+                        Button {
+                            onCommand(.setSubtitleSyncMs(next))
+                        } label: {
+                            Text(verbatim: (offset > 0 ? "+" : "") + LocaleFormat.integer(offset) + " ms")
+                        }
+                        .disabled(!(-10_000...10_000).contains(next) || next == current)
+                    }
+                } label: {
+                    Text(verbatim: AppLanguage.string(.playerSettingsSubtitleDelayTitle) + " · " + LocaleFormat.integer(current) + " ms")
+                }
+            }
+            if let position = model.subtitlePosition {
+                Menu {
+                    ForEach(SubtitlePositionPreset.allCases) { option in
+                        Button {
+                            onCommand(.setSubtitlePosition(option.rawValue))
+                        } label: {
+                            Label(option.labelResource, systemImage: option.rawValue == position ? "checkmark" : "captions.bubble")
+                        }
+                    }
+                } label: { Text(.playerHudPickerSubtitlePosition) }
             }
         } label: { RemoteChipLabel(systemImage: "captions.bubble", caption: .castSubtitlesTitle) }
         .accessibilityValue(model.subtitleTracks.first(where: { $0.trackId == model.selectedSubtitleTrackId }).map { Text($0.title) } ?? Text(.castSubtitlesOff))
@@ -1133,21 +1378,7 @@ private struct RemoteChipLabel: View {
     }
 }
 
-private struct RemoteSymbolPulseModifier: ViewModifier {
-    let isActive: Bool
-
-    func body(content: Content) -> some View {
-        if isActive {
-            content.symbolEffect(.pulse.wholeSymbol, options: .repeating)
-        } else {
-            content
-        }
-    }
-}
-
-/// Keeps the center Play/Pause/Loading button crisp instead of letting
-/// `.plain` + `.disabled` wash the white circle out to gray while loading,
-/// and gives live presses a subtle tactile scale.
+/// Keep the center button still while the disabled Play glyph is visible.
 private struct RemoteCenterTransportButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

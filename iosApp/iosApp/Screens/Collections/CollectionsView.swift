@@ -508,7 +508,6 @@ private class LibraryCollectionsViewModel {
     /// a single anonymous section synthesized from a flat response.
     var sections: [LibraryCollectionSection] = []
     var isLoading = false
-    var isRefreshing = false
     var error: ErrorState?
 
     var isEmpty: Bool { sections.allSatisfy { $0.collections.isEmpty } }
@@ -519,11 +518,7 @@ private class LibraryCollectionsViewModel {
            let cached: [LibraryCollectionSection] = ResponseCache.shared.get(key) {
             sections = cached
         }
-        if sections.isEmpty {
-            isLoading = true
-        } else {
-            isRefreshing = true
-        }
+        isLoading = sections.isEmpty
         error = nil
 
         do {
@@ -538,7 +533,6 @@ private class LibraryCollectionsViewModel {
         }
 
         isLoading = false
-        isRefreshing = false
     }
 }
 
@@ -802,6 +796,14 @@ struct LibraryCollectionDetailView: View {
 
     var body: some View {
         Group {
+            #if os(tvOS)
+            if viewModel.items.isEmpty, let error = viewModel.error {
+                ErrorView(state: error, onRetry: { Task { await loadItems(reset: true) } })
+                    .prairiePageBackground()
+            } else {
+                tvContent.id("\(collectionId)-\(libraryId)")
+            }
+            #else
             if !viewModel.items.isEmpty {
                 content
             } else if let error = viewModel.error {
@@ -815,16 +817,19 @@ struct LibraryCollectionDetailView: View {
                     subtitle: AppLanguage.string(.collectionsEmptyItemsBody, locale: locale)
                 )
             }
+            #endif
         }
+        #if !os(tvOS)
         .prairiePageBackground()
+        .navigationTitle(title.map { Text($0) } ?? Text(.collectionsCollection))
+        .prairieNavigationTitleDisplayMode(.large)
+        #endif
         // Collection items can live in other libraries, and a library-scoped
         // item read 404s for those. Keep cards and play actions unscoped, like
         // the web client.
         .environment(\.browseLibraryId, nil)
-        .navigationTitle(title.map { Text($0) } ?? Text(.collectionsCollection))
-        .prairieNavigationTitleDisplayMode(.large)
         .task(id: "\(libraryId)-\(collectionId)-\(mediaScope?.rawValue ?? "all")-\(kind?.rawValue ?? "regular")") {
-            await loadItems(reset: true)
+            await loadItems(reset: true, keepsLaterPages: true)
         }
         .shuffleFailureAlert(shuffleLauncher)
         .refreshable {
@@ -836,11 +841,44 @@ struct LibraryCollectionDetailView: View {
             guard kind == .userCollections, (note.object as? String) == collectionId else { return }
             Task { await loadItems(reset: true) }
         }
-        #if os(tvOS)
-        .tvActionPopoverHost()
-        #endif
     }
 
+    /// A profile's collection listed on a library page is pinned from its own page.
+    private var isPinnable: Bool { kind == nil || kind == .regular }
+
+    #if os(tvOS)
+    private var tvContent: some View {
+        TVCollectionPage(
+            title: title,
+            countText: CollectionCount.text(
+                loaded: viewModel.items.count, total: viewModel.totalItems, hasMore: viewModel.hasMore, locale: locale
+            ),
+            items: viewModel.items,
+            isEmpty: viewModel.items.isEmpty && !viewModel.isLoading && !viewModel.hasMore,
+            emptySubtitle: AppLanguage.string(.collectionsEmptyItemsBody, locale: locale),
+            shuffle: offersShuffle
+                ? .init(isStarting: shuffleLauncher.isStarting) {
+                    shuffleLauncher.start(ShuffleScopeRequest(kind: shuffleKind, id: collectionId), router: router)
+                }
+                : nil,
+            offersPlacement: isPinnable,
+            placement: CollectionPlacementModel(
+                collectionId: collectionId, title: title, isUserCollection: !isPinnable, sourceLibraryId: libraryId
+            )
+        ) {
+            TVCatalogGrid(
+                items: viewModel.items,
+                isLoading: viewModel.isLoading,
+                hasMore: viewModel.hasMore,
+                onItemTap: { item in
+                    router.navigate(to: .itemDetail(browseItem: item))
+                },
+                onNearEnd: { _ in Task { await loadMoreIfNeeded() } },
+                cardWidth: TVCollectionLayout.cardWidth
+            )
+        }
+    }
+    #else
     private var content: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: PrairieTheme.padding) {
@@ -850,7 +888,7 @@ struct LibraryCollectionDetailView: View {
                             shuffleLauncher.start(ShuffleScopeRequest(kind: shuffleKind, id: collectionId), router: router)
                         }
                     }
-                    if kind == nil || kind == .regular {
+                    if isPinnable {
                         CollectionPinActionBar(
                             collectionId: collectionId,
                             title: title,
@@ -863,22 +901,7 @@ struct LibraryCollectionDetailView: View {
                         .font(.prairieCaption)
                         .foregroundColor(.prairieSecondaryText)
                 }
-                #if os(tvOS)
-                // Up from any grid column reaches Shuffle & Pin to Home.
-                .focusSection()
-                #endif
 
-                #if os(tvOS)
-                TVCatalogGrid(
-                    items: viewModel.items,
-                    isLoading: viewModel.isLoading,
-                    hasMore: viewModel.hasMore,
-                    onItemTap: { item in
-                        router.navigate(to: .itemDetail(browseItem: item))
-                    },
-                    onNearEnd: { _ in Task { await loadMoreIfNeeded() } }
-                )
-                #else
                 CatalogGrid(
                     items: viewModel.items,
                     isLoading: viewModel.isLoading,
@@ -891,7 +914,6 @@ struct LibraryCollectionDetailView: View {
                         Task { await loadMoreIfNeeded() }
                     }
                 )
-                #endif
             }
             .padding(.horizontal, PrairieTheme.padding)
             .padding(.top, PrairieTheme.smallPadding)
@@ -906,14 +928,16 @@ struct LibraryCollectionDetailView: View {
         let count = viewModel.totalItems ?? viewModel.items.count
         return .collectionsItemCount(count: count, LocaleFormat.integer(count))
     }
+    #endif
 
     private func loadMoreIfNeeded() async {
         guard viewModel.hasMore, !viewModel.isLoading else { return }
         await loadItems(reset: false)
     }
 
-    private func loadItems(reset: Bool) async {
+    private func loadItems(reset: Bool, keepsLaterPages: Bool = false) async {
         await viewModel.load(libraryId: libraryId, collectionId: collectionId,
-                             kind: kind ?? .regular, mediaScope: mediaScope, reset: reset)
+                             kind: kind ?? .regular, mediaScope: mediaScope, reset: reset,
+                             keepsLaterPages: keepsLaterPages)
     }
 }

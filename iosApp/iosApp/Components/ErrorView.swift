@@ -22,6 +22,9 @@ struct ErrorView: View {
     /// leaving native vertical navigation intact between secondary buttons.
     var onMoveUpFromPrimary: (() -> Void)? = nil
     @FocusState private var isPrimaryFocused: Bool
+    /// Hit testing alone leaves these buttons focusable behind an open
+    /// top-bar menu, so they would keep focus from it.
+    @Environment(\.isTVPageBehindMenu) private var isBehindMenu
     #endif
 
     @Environment(AppRouter.self) private var router
@@ -45,6 +48,7 @@ struct ErrorView: View {
                 .padding(.horizontal, PrairieTheme.largePadding)
 
             actionCluster
+                .disabled(isBehindMenu)
                 .padding(.top, PrairieTheme.smallPadding)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -98,10 +102,6 @@ struct ErrorView: View {
                     .padding(.top, 4)
             }
         }
-    }
-
-    nonisolated static func headline(for state: ErrorState) -> String {
-        AppLanguage.string(headlineResource(for: state))
     }
 
     nonisolated static func headlineResource(for state: ErrorState) -> LocalizedStringResource {

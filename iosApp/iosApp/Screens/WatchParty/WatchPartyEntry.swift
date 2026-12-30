@@ -2,8 +2,7 @@ import SwiftUI
 
 @MainActor
 enum WatchPartyEntry {
-    // Off in Release until the physical-device and mixed-client gate clears;
-    // users opt in from Settings > Extra Features.
+    // General > Features stores the device choice. Server support is checked separately.
     static var isEnabled: Bool {
         ExperimentalFeatures.shared.isEnabled(.watchParty)
     }
@@ -16,6 +15,13 @@ enum WatchPartyEntry {
         } else {
             session.leave()
         }
+    }
+
+    /// What turning Watch Party off does to the party this device is in. The
+    /// server closes a party two minutes after its host is gone.
+    static var turnOffMessage: LocalizedStringResource {
+        WatchPartySession.shared.room?.selfRole == .host
+            ? .settingsGeneralWatchPartyOffHostMessage : .settingsGeneralWatchPartyOffGuestMessage
     }
 
     static var showsMenuEntry: Bool {

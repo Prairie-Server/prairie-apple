@@ -8,8 +8,12 @@ struct PrairieControlTargetPickerView: View {
     /// dismissing so the caller can open the remote sheet cleanly once the
     /// picker sheet finishes dismissing while connect + handoff run in parallel.
     var onStartPlay: ((PrairieControlTarget, PrairieControlPlaybackRequest) -> Void)? = nil
+    /// The viewer chose an AirPlay TV for the play request: this device plays
+    /// it, and the picture goes there. Called before dismissing, too.
+    var onPlayOverAirPlay: ((PrairieControlPlaybackRequest) -> Void)? = nil
 
-    @State private var browser = PrairieControlBrowser()
+    @Environment(\.scenePhase) private var scenePhase
+    private var browser: PrairieControlBrowser { controller.browser }
     @State private var searchTimedOut = false
     /// Read once: the picker lives for one search.
     @State private var rememberedRoku = PrairieControlClient.rememberedRoku
@@ -18,51 +22,43 @@ struct PrairieControlTargetPickerView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if !displayedTargets.isEmpty {
-                    foundList
-                } else if searchTimedOut {
-                    emptyState
-                } else {
-                    searchingState
+            foundList
+                .prairieSheetBackground()
+                .statusColumnSheetWidth()
+                .navigationTitle(Text(request == nil ? .castPickerRemoteControl : .castPickerPlayOnPrairieTv))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(.commonDone, systemImage: "checkmark") { dismiss() }
+                    }
                 }
-            }
-            .prairieSheetBackground()
-            .statusColumnSheetWidth()
-            .navigationTitle(Text(.castPickerRemoteControl))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(.commonDone, systemImage: "checkmark") { dismiss() }
+                .onChange(of: PrairieRemoteDevices.shared.joining?.id) { _, id in
+                    if id != nil { dismiss() }
                 }
-            }
-            .task {
-                browser.start()
-                try? await Task.sleep(for: .seconds(8))
-                searchTimedOut = true
-            }
-            .onDisappear { browser.stop() }
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    browser.start()
+                    searchTimedOut = false
+                    try? await Task.sleep(for: .seconds(8))
+                    if !Task.isCancelled { searchTimedOut = true }
+                }
         }
         .preferredColorScheme(.dark)
-        .presentationDetents(displayedTargets.count > 3 ? [.medium, .large] : [.medium])
+        .presentationDetents((!activePlaybacks.isEmpty || displayedTargets.count + phones.count > 3) ? [.medium, .large] : [.medium])
     }
 
-    private var searchingState: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-            Text(.castPickerSearching)
-                .font(.headline)
-                .foregroundStyle(Color.prairieSecondaryText)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    /// Play goes to a TV until the viewer lets go of it.
+    private var canDisconnect: Bool { request == nil && controller.remotePlaybackEngaged }
+
+    private var activePlaybacks: [PrairieRemoteDevice] {
+        guard request == nil, PrairieRemoteDevices.shared.isAvailable else { return [] }
+        return PrairieRemoteDevices.shared.activeSources
     }
 
-    private var emptyState: some View {
-        ContentUnavailableView {
-            Label(.castPickerNoneFound, systemImage: "tv")
-        } description: {
-            Text(missingRokuHint ?? LocalizedStringResource.remotePickerNoneFoundHint)
-        }
+    /// A phone or tablet only has to have the app open. It asks whoever holds
+    /// it.
+    private var phones: [PrairieRemoteDevice] {
+        request?.fileId == nil ? [] : PrairieRemoteDevices.shared.launchTargets
     }
 
     /// The phone can't open Prairie on a Roku, so when the Roku it last
@@ -75,67 +71,61 @@ struct PrairieControlTargetPickerView: View {
 
     private var foundList: some View {
         let targets = displayedTargets
-        return List(targets) { target in
-            Button {
-                if let request {
-                    if let onStartPlay {
-                        onStartPlay(target, request)
-                        dismiss()
-                    } else {
-                        controller.startPlay(on: target, request: request, presentRemote: true)
-                        dismiss()
+        let playbacks = activePlaybacks
+        return List {
+            if !playbacks.isEmpty {
+                Section {
+                    ForEach(playbacks) { source in
+                        PrairieControlActivePlaybackRow(source: source) { control(source, among: targets) }
+                        .listRowBackground(Color.prairieChromeRestingFill)
                     }
-                } else {
-                    Task {
-                        await controller.connect(to: target)
-                        dismiss()
-                    }
+                } header: {
+                    Text(.castPickerPlayingNow)
                 }
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "tv")
-                        .font(.title3)
-                        .foregroundStyle(Color.prairieOnSurface)
-                        .frame(width: 38, height: 38)
-                        .background(Circle().fill(Color.prairieChromeRestingFill))
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack {
-                            Text(target.pickerTitle).font(.headline)
-                            if let suffix = target.distinguishingSuffix(in: targets) {
-                                Text(verbatim: suffix)
-                                    .font(.subheadline.monospaced())
-                                    .foregroundStyle(Color.prairieSecondaryText)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-                        }
-                        let status = statusText(for: target)
-                        HStack(spacing: 4) {
-                            if let label = target.deviceLabel {
-                                Text(verbatim: label)
-                                if status != nil { Text(verbatim: "·") }
-                            }
-                            status
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(Color.prairieSecondaryText)
-                    }
-
-                    Spacer()
-
-                    if controller.isConnecting && controller.activeTarget?.id == target.id {
-                        ProgressView().accessibilityLabel(Text(.remotePickerConnecting))
-                    }
-                }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .disabled(request != nil && target.protocolVersion < 2)
-            .listRowBackground(Color.prairieSurface)
+
+            Section {
+                if !targets.isEmpty {
+                    ForEach(targets) { targetRow($0, in: targets) }
+                } else if searchTimedOut {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(.castPickerNoneFound).font(.subheadline.weight(.medium))
+                        Text(missingRokuHint ?? LocalizedStringResource.remotePickerNoneFoundHint).font(.footnote)
+                    }
+                    .foregroundStyle(Color.prairieSecondaryText)
+                    .listRowBackground(Color.clear)
+                } else {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text(.castPickerSearching).font(.subheadline).foregroundStyle(Color.prairieSecondaryText)
+                    }
+                    .listRowBackground(Color.clear)
+                }
+            } header: {
+                if !playbacks.isEmpty { Text(.castRemoteChooseTv) }
+            }
+
+            if AirPlayRoute.isOffered {
+                Section { airPlayRow }
+            }
+
+            if let request, !phones.isEmpty {
+                Section {
+                    ForEach(phones) { phoneRow($0, request) }
+                } header: {
+                    Text(.remoteDevicesPhones)
+                }
+            }
+
+            if canDisconnect {
+                Button(role: .destructive) { controller.disconnect() } label: {
+                    Text(.remoteTurnOffControlMode).frame(maxWidth: .infinity)
+                }
+                .listRowBackground(Color.prairieChromeRestingFill)
+            }
         }
         .safeAreaInset(edge: .bottom) {
-            if let missingRokuHint {
+            if !targets.isEmpty, let missingRokuHint {
                 Text(missingRokuHint)
                     .font(.footnote)
                     .foregroundStyle(Color.prairieSecondaryText)
@@ -145,7 +135,163 @@ struct PrairieControlTargetPickerView: View {
         .scrollContentBackground(.hidden)
     }
 
+    private func phoneRow(_ phone: PrairieRemoteDevice, _ request: PrairieControlPlaybackRequest) -> some View {
+        Button {
+            PrairieRemoteDevices.shared.launch(request, on: phone)
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                rowSymbol(phone.symbol)
+                Text(verbatim: phone.name).font(.headline)
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.prairieChromeRestingFill)
+    }
+
+    /// iOS shows its TVs only in its own list, so AirPlay is one row that
+    /// opens it. The system's button covers the row and takes the tap.
+    private var airPlayRow: some View {
+        let name = AirPlayRoute.shared.device?.name
+        return HStack(spacing: 12) {
+            rowSymbol("airplay.video")
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: "AirPlay").font(.headline)
+                (name.map { Text(.castRemoteConnectedTo($0)) } ?? Text(.playerControlsAirPlayHint))
+                    .font(.subheadline)
+                    .foregroundStyle(name == nil ? Color.prairieSecondaryText : Color.prairiePrimary)
+            }
+            Spacer()
+        }
+        .accessibilityHidden(true)
+        .overlay {
+            AirPlayRoutePicker(
+                onPresentingRoutes: { presenting in
+                    Task {
+                        if presenting {
+                            await AirPlayRoute.shared.listOpened()
+                        } else if await AirPlayRoute.shared.listClosed() {
+                            airPlayChosen()
+                        }
+                    }
+                },
+                tintColor: .clear, activeTintColor: .clear
+            )
+            .accessibilityValue(name.map { Text(.castRemoteConnectedTo($0)) } ?? Text(verbatim: ""))
+            .accessibilityIdentifier("remote.airplay")
+        }
+        .listRowBackground(Color.prairieChromeRestingFill)
+    }
+
+    private func airPlayChosen() {
+        // Play goes to what the viewer chose last, so a remembered Prairie TV
+        // that is still being looked for may not come back either.
+        controller.disconnect()
+        guard let request, let onPlayOverAirPlay else { return }
+        onPlayOverAirPlay(request)
+        dismiss()
+    }
+
+    private func rowSymbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.title3)
+            .foregroundStyle(Color.prairieOnSurface)
+            .frame(width: 38, height: 38)
+            .background(Circle().fill(Color.prairieChromeRestingFill))
+            .accessibilityHidden(true)
+    }
+
+    private func targetRow(_ target: PrairieControlTarget, in targets: [PrairieControlTarget]) -> some View {
+        Button {
+            if let request {
+                if let onStartPlay {
+                    onStartPlay(target, request)
+                    dismiss()
+                } else {
+                    controller.startPlay(on: target, request: request, presentRemote: true)
+                    dismiss()
+                }
+            } else if target.isPlaying || controller.activeTarget?.id == target.id {
+                showRemote(for: target)
+            } else {
+                Task {
+                    await controller.connect(to: target)
+                    dismiss()
+                }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                rowSymbol("tv")
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text(target.pickerTitle).font(.headline)
+                        if let suffix = target.distinguishingSuffix(in: targets) {
+                            Text(verbatim: suffix)
+                                .font(.subheadline.monospaced())
+                                .foregroundStyle(Color.prairieSecondaryText)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                    let status = statusText(for: target)
+                    HStack(spacing: 4) {
+                        if let label = target.deviceLabel {
+                            Text(verbatim: label)
+                            if status != nil { Text(verbatim: "·") }
+                        }
+                        status
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Color.prairieSecondaryText)
+                }
+
+                Spacer()
+
+                if controller.isConnecting && controller.activeTarget?.id == target.id {
+                    ProgressView().accessibilityLabel(Text(.remotePickerConnecting))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled((request != nil && target.protocolVersion < 2)
+                  || (target.transport.isRoku && !target.targetsActiveServer)
+                  || (controller.isConnecting && controller.activeTarget?.id == target.id))
+        .listRowBackground(Color.prairieChromeRestingFill)
+    }
+
+    /// A TV this phone can't reach by itself is still controlled through the
+    /// server.
+    private func control(_ source: PrairieRemoteDevice, among targets: [PrairieControlTarget]) {
+        let screens = PrairieRemoteDevices.shared.snapshot?.participants(source) ?? [source]
+        let tv = ([source] + screens).filter(\.isTV).lazy
+            .compactMap { PrairieControlBrowser.match($0, in: targets) }
+            .first { $0.transport != .sealed || pairingKeys.key(for: $0) != nil }
+        if let tv {
+            showRemote(for: tv, otherwise: source.sessionId)
+        } else {
+            PrairieRemotePickerPresenter.present(replacing: dismiss, session: source.sessionId)
+        }
+    }
+
+    /// Shows the full remote for `target`, connecting to it first if needed.
+    /// - Parameter session: What to show instead if that fails.
+    private func showRemote(for target: PrairieControlTarget, otherwise session: String? = nil) {
+        let controller = controller
+        PrairieRemotePickerPresenter.close(dismiss) {
+            if await controller.connect(to: target) {
+                controller.showRemoteControl()
+            } else if let session {
+                PrairieRemotePickerPresenter.present(session: session)
+            }
+        }
+    }
+
     private func statusText(for target: PrairieControlTarget) -> Text? {
+        if target.transport.isRoku && !target.targetsActiveServer { return Text(.castRemoteErrorDifferentServer) }
         if target.transport == .sealed, pairingKeys.key(for: target) == nil {
             return Text(.remotePickerScanPairing)
         }
@@ -159,6 +305,95 @@ struct PrairieControlTargetPickerView: View {
         guard request == nil else { return browser.found }
         guard ServerRegistry.shared.activeServer != nil else { return [] }
         return browser.found.filter(\.targetsActiveServer)
+    }
+}
+
+private struct PrairieControlActivePlaybackRow: View {
+    let source: PrairieRemoteDevice
+    let action: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var artwork = PrairieControlArtworkResolver()
+    @State private var spoilers = EpisodeSpoilerPreferences.shared
+
+    private var detail: ItemDetail? {
+        artwork.artworkContentId == source.contentId ? artwork.detail : nil
+    }
+
+    private var title: String? {
+        detail.flatMap { PrairieControlPendingLaunch.MetadataSeed.from($0).title }
+    }
+
+    private var rooms: String {
+        PrairieRemoteDevices.shared.roomNames(for: source)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                if !typeSize.isAccessibilitySize {
+                    thumbnail
+                        .frame(width: 38)
+                        .accessibilityHidden(true)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    if let title {
+                        Text(verbatim: title)
+                            .font(.headline)
+                            .foregroundStyle(Color.prairieOnSurface)
+                            .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+                        Text(.castPlayingOn(rooms))
+                            .font(.subheadline)
+                            .foregroundStyle(Color.prairieSecondaryText)
+                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
+                    } else {
+                        Text(.castPlayingOn(rooms))
+                            .font(.headline)
+                            .foregroundStyle(Color.prairieOnSurface)
+                            .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+                        Text(.remoteDevicesTitle)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.prairieSecondaryText)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.prairieSecondaryText)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .task(id: source.contentId) {
+            await artwork.resolve(contentId: source.contentId)
+        }
+    }
+
+    @ViewBuilder
+    private var thumbnail: some View {
+        let slot = artwork.artworkContentId == source.contentId ? (artwork.tilePosterSlot ?? artwork.posterSlot) : nil
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        if let slot, !slot.url.isEmpty {
+            AsyncImageView(url: slot.url, contentMode: .fill)
+                .episodeSpoilerBlur(slot.hidesSpoiler(with: spoilers.settings))
+                .frame(width: 34, height: 50)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
+        } else {
+            shape
+                .fill(Color.prairieChromeRestingFill)
+                .frame(width: 34, height: 50)
+                .overlay {
+                    Image(systemName: PrairieRemoteRoomsButton.symbol)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.prairieOnSurface)
+                }
+        }
     }
 }
 

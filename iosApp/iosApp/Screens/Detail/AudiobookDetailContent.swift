@@ -7,8 +7,7 @@ import SwiftUI
 /// it draws the card's seed until the fetched detail replaces it, as they
 /// do. Book-specific pieces are the cover-forward hero, the listening
 /// controls (progress-aware Resume, start over), chapters and parts,
-/// the author/narrator rail, and the series rails. Format wording and cover
-/// shape come from `BookDetailKind`.
+/// the author/narrator rail, and the series rails.
 ///
 /// tvOS keeps its own audiobook page, `TVAudiobookDetailView`.
 struct AudiobookDetailContent<BelowOverview: View>: View {
@@ -44,8 +43,6 @@ struct AudiobookDetailContent<BelowOverview: View>: View {
     /// action row's Download control and the open Duo's More menu.
     @State private var downloads = DownloadActions()
     @State private var showAllChapters = false
-
-    private let kind = BookDetailKind.audiobook
 
     private var presentation: BookDetailPresentation {
         BookDetailPresentation(detail: detail, isMarkedFinished: isWatched)
@@ -101,7 +98,7 @@ struct AudiobookDetailContent<BelowOverview: View>: View {
             posterThumbhash: detail.posterThumbhash,
             backdropUrl: detail.backdropUrl,
             backdropThumbhash: detail.backdropThumbhash,
-            eyebrow: AppLanguage.string(kind.eyebrow, locale: locale),
+            eyebrow: AppLanguage.string(.detailTypeAudiobook, locale: locale),
             sourceTokens: presentation.sourceTokens,
             ratingChip: DetailHeroMetadata.contentRatingChip(from: detail),
             overview: detail.overview,
@@ -111,7 +108,8 @@ struct AudiobookDetailContent<BelowOverview: View>: View {
             enablesArtworkParallax: true,
             artworkStyle: hasBackdrop
                 ? .backdrop
-                : .cover(aspectRatio: kind.coverAspectRatio, placeholderSymbol: kind.placeholderSymbol),
+                : .cover(aspectRatio: BookDetailPresentation.coverAspectRatio,
+                         placeholderSymbol: ArtworkPlaceholderSymbol.audiobook),
             pane: pane,
             fallbackArtworkUrl: seedArtwork?.hero,
             fallbackPosterUrl: seedArtwork?.poster,
@@ -204,14 +202,14 @@ struct AudiobookDetailContent<BelowOverview: View>: View {
         [
             .favorite(isFavorite, action: onToggleFavorite),
             DetailActionToggle(
-                title: kind.queueLabel,
-                spokenAction: inWatchlist ? kind.queueRemoveLabel : kind.queueAddLabel,
+                title: .detailAudiobookWantToListen,
+                spokenAction: inWatchlist ? .detailAudiobookWantToListenRemove : .detailAudiobookWantToListenAdd,
                 systemImage: "bookmark",
                 isOn: inWatchlist,
                 action: onToggleWatchlist
             ),
             DetailActionToggle(
-                title: kind.finishedLabel,
+                title: .detailAudiobookFinished,
                 spokenAction: isWatched ? .detailAudiobookMarkNotFinished : .detailAudiobookMarkFinished,
                 systemImage: "checkmark.circle",
                 isOn: isWatched,
@@ -352,8 +350,8 @@ struct AudiobookDetailContent<BelowOverview: View>: View {
         PhonePosterRail(
             title: title,
             items: items.map(SimilarPosterItem.init(audiobook:)),
-            aspectRatio: kind.coverAspectRatio,
-            placeholderSymbol: kind.placeholderSymbol,
+            aspectRatio: BookDetailPresentation.coverAspectRatio,
+            placeholderSymbol: ArtworkPlaceholderSymbol.audiobook,
             onSelect: onNavigateToItem
         )
     }

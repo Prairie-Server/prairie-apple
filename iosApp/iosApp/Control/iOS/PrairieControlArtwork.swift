@@ -9,15 +9,17 @@ import SwiftUI
 final class PrairieControlArtworkResolver {
     private(set) var posterSlot: PrairieControlArtworkSlot?
     private(set) var backdropSlot: PrairieControlArtworkSlot?
-    /// 2:3 artwork for small tiles. An episode's own poster is its 16:9 still,
+    /// 2:3 artwork for small tiles and the remote. An episode's own poster is its 16:9 still,
     /// so episodes use the series poster when one is available.
     private(set) var tilePosterSlot: PrairieControlArtworkSlot?
     var posterURL: String? { posterSlot?.url }
     var backdropURL: String? { backdropSlot?.url }
     var tilePosterURL: String? { tilePosterSlot?.url }
-    /// Natural display aspect ratio for the remote's foreground artwork (2:3
-    /// for movie posters, 16:9 for episodes and backdrop fallbacks).
+    /// Natural display aspect ratio of `posterSlot`/`backdropSlot` (2:3 for
+    /// movie posters, 16:9 for episode stills and backdrop fallbacks).
     private(set) var posterAspectRatio: Double = 2.0 / 3.0
+    /// The item the artwork belongs to.
+    private(set) var detail: ItemDetail?
     /// The `contentId` whose `posterSlot`/`backdropSlot`/`tilePosterSlot` are
     /// currently loaded (updated as soon as item detail resolves, before the
     /// optional series-poster upgrade finishes).
@@ -56,6 +58,7 @@ final class PrairieControlArtworkResolver {
             backdropSlot = nil
             tilePosterSlot = nil
             posterAspectRatio = 2.0 / 3.0
+            self.detail = nil
             artworkContentId = nil
             resolvedContentId = nil
             return
@@ -71,6 +74,7 @@ final class PrairieControlArtworkResolver {
             backdropSlot = nil
             tilePosterSlot = nil
             posterAspectRatio = 2.0 / 3.0
+            self.detail = nil
             artworkContentId = nil
             resolvedContentId = nil
             do {
@@ -98,6 +102,7 @@ final class PrairieControlArtworkResolver {
         backdropSlot = seed.backdropSlot
         tilePosterSlot = seed.tilePosterSlot
         posterAspectRatio = seed.posterAspectRatio
+        self.detail = detail
         artworkContentId = contentId
 
         let needsSeriesPoster = isEpisode
@@ -217,26 +222,13 @@ struct PrairieControlArtworkBackground: View {
         .ignoresSafeArea()
     }
 
-    @ViewBuilder
     private var ambientGlow: some View {
-        if reduceMotion {
-            RadialGradient(
-                colors: [Color.prairiePrimary.opacity(0.16), .clear],
-                center: .top,
-                startRadius: 20,
-                endRadius: 420
-            )
-        } else {
-            TimelineView(.animation) { context in
-                let pulse = 0.5 + 0.5 * sin(context.date.timeIntervalSinceReferenceDate * 2.2)
-                RadialGradient(
-                    colors: [Color.prairiePrimary.opacity(0.12 + 0.12 * pulse), .clear],
-                    center: .top,
-                    startRadius: 20,
-                    endRadius: 420
-                )
-            }
-        }
+        RadialGradient(
+            colors: [Color.prairiePrimary.opacity(0.16), .clear],
+            center: .top,
+            startRadius: 20,
+            endRadius: 420
+        )
     }
 }
 #endif

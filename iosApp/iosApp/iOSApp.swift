@@ -110,7 +110,7 @@ struct PrairieApp: App {
                     PrairieDeepLinkCoordinator.shared.receive(url)
                 }
                 #if os(iOS)
-                .modifier(DuoTentOrientationModifier())
+                .unlocksLandscapeOnHingedPhone()
                 #endif
                 .modifier(AppLanguageEnvironment())
         }

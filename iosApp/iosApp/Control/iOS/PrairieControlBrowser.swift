@@ -19,6 +19,11 @@ struct PrairieControlTarget: Identifiable, Equatable {
     var transport: PrairieControlTransport = .tls
     /// With `.sealed`, the ID of the Roku's current pairing key (TXT `kid`).
     var keyId: String? = nil
+    /// The remote went there by itself, along with playback that moved. The
+    /// viewer never chose this TV, so the phone does not sign it in. A real one
+    /// is signed in already, or playback could not have moved there. Only
+    /// picking it ends this.
+    var isFollowed = false
 
     /// Keep the room name local to the picker, out of saved connection records.
     var pickerTitle: String {
@@ -72,7 +77,33 @@ struct PrairieControlTarget: Identifiable, Equatable {
 @MainActor
 @Observable
 final class PrairieControlBrowser {
-    private(set) var found: [PrairieControlTarget] = []
+    private let changes = PrairieControlChangeSignal()
+    /// Set from outside only by tests.
+    var found: [PrairieControlTarget] = [] {
+        didSet { changes.notify() }
+    }
+
+    /// The picker and resume probe share this browser until the app backgrounds.
+    func playingTarget(id: String, transport: PrairieControlTransport?, within timeout: Duration) async -> PrairieControlTarget? {
+        await target(within: timeout) { found in
+            found.first {
+                $0.id == id && $0.isPlaying && $0.targetsActiveServer &&
+                $0.transport == (transport ?? .tls)
+            }
+        }
+    }
+
+    /// The first target `match` picks out of what is found within `timeout`.
+    func target(within timeout: Duration, match: ([PrairieControlTarget]) -> PrairieControlTarget?) async -> PrairieControlTarget? {
+        start()
+        let deadline = ContinuousClock.now + timeout
+        while !Task.isCancelled && selfHeal.isActive {
+            if let target = match(found) { return target }
+            guard ContinuousClock.now < deadline else { break }
+            await changes.nextChange(before: deadline)
+        }
+        return nil
+    }
     private var browsers: [NWBrowser] = []
     private var foundByType: [String: [PrairieControlTarget]] = [:]
     private nonisolated static let serviceTypes = [PrairieControlProtocol.serviceType, PrairieControlProtocol.rokuServiceType]
@@ -142,6 +173,18 @@ final class PrairieControlBrowser {
         browsers = []
         foundByType = [:]
         found = []
+    }
+
+    /// The one TV that can be `device`, which just began to play. The server
+    /// and Bonjour share only a name and platform, and TVs may share a name
+    /// too, so a second candidate means no answer.
+    nonisolated static func match(_ device: PrairieRemoteDevice, in targets: [PrairieControlTarget],
+                                  leaving source: String? = nil) -> PrairieControlTarget? {
+        let candidates = targets.filter {
+            $0.id != source && $0.isPlaying && ($0.name == device.name || $0.pickerTitle == device.name) &&
+                $0.transport.isRoku == (device.platform == "roku")
+        }
+        return candidates.count == 1 ? candidates[0] : nil
     }
 
     /// Every type's TVs in one list by name, each device once.

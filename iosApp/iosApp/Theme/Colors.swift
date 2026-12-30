@@ -30,6 +30,38 @@ extension Color {
     /// Accent for enabled control states (toggles, prominent buttons).
     static let prairieAccent = Color(hex: "#E0A84A")
 
+    // MARK: - Theatre Glass Settings tokens
+
+    /// Deep theatre canvas behind all native Settings surfaces (#060608).
+    static let prairieSettingsCanvas = Color(hex: "#060608")
+
+    /// Single-layer dark translucent glass group fill (white @ 4.5%).
+    static let prairieSettingsGlass = Color.white.opacity(0.045)
+
+    /// Crisp outer border of a Theatre Glass group (white @ 6.8%).
+    static let prairieSettingsGlassBorder = Color.white.opacity(0.068)
+
+    /// 1px top specular highlight hairline on Theatre Glass groups (white @ 9%).
+    static let prairieSettingsGlassSpecular = Color.white.opacity(0.09)
+
+    /// Hairline internal divider between rows inside a glass group (white @ 6%).
+    static let prairieSettingsDivider = Color.white.opacity(0.06)
+
+    /// Primary ink on Theatre Glass surfaces (#F4F4F7).
+    static let prairieSettingsTextPrimary = Color(hex: "#F4F4F7")
+
+    /// Secondary ink on Theatre Glass surfaces (#F4F4F7 @ 76%).
+    static let prairieSettingsTextSecondary = Color(hex: "#F4F4F7").opacity(0.76)
+
+    /// Tertiary caption ink on Theatre Glass surfaces (#F4F4F7 @ 68%).
+    static let prairieSettingsTextTertiary = Color(hex: "#F4F4F7").opacity(0.68)
+
+    /// Neutral off-state switch track on dark glass (white @ 15%).
+    static let prairieSettingsSwitchOff = Color.white.opacity(0.15)
+
+    /// Destructive action ink on Theatre Glass surfaces (#FF453A).
+    static let prairieSettingsDanger = Color(hex: "#FF453A")
+
     /// Brand accent for wordmark / first-run moments (same amber as dusk primary).
     static let prairieBrandOrange = Color(hex: "#E0A84A")
 
@@ -65,7 +97,6 @@ extension Color {
     /// Focused destructive fill on Apple TV (#D22F3F)
     static let prairieErrorFocused = Color(hex: "#D22F3F")
 
-    /// Success green
     static let prairieSuccess = Color.green
 
     /// Canonical emerald watched checkmark badge shared across all card types.
@@ -125,7 +156,6 @@ extension Color {
     /// Divider/separator line color
     static let prairieDivider = Color.prairieOnSurface.opacity(0.12)
 
-    /// Disabled control tint
     static let prairieDisabled = Color(hex: "#4B5563")
 
     // MARK: - First-run status

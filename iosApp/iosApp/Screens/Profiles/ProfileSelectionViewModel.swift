@@ -6,7 +6,6 @@ class ProfileSelectionViewModel {
     var profiles: [UserProfile] = []
     private var pickerGeneration = UUID()
     var isLoading: Bool = false
-    var isRefreshing: Bool = false
     var error: ErrorState?
     /// The account holds a temporary password: the server refuses profiles
     /// until it is replaced, so the picker hands over to the password change.
@@ -60,14 +59,11 @@ class ProfileSelectionViewModel {
         }
         if profiles.isEmpty {
             isLoading = true
-        } else {
-            isRefreshing = true
         }
         error = nil
         defer {
             if generation == pickerGeneration {
                 isLoading = false
-                isRefreshing = false
             }
         }
 
@@ -81,6 +77,45 @@ class ProfileSelectionViewModel {
                 requiresPasswordChange = true
             } else if profiles.isEmpty {
                 self.error = ErrorState(error)
+            }
+        }
+    }
+
+    /// A picker can reopen offline, so its caches must agree with the
+    /// selection rules applied here before the next refresh.
+    func apply(_ result: ProfileSaveResult, edit: HouseholdProfileEdit) {
+        guard edit.manager.account.localAccountId == AccountScope.current?.localAccountId,
+              edit.manager.account.serverId == ServerRegistry.shared.activeServerId else { return }
+        let invalidateSelection: Bool
+        switch result {
+        case .reload: return
+        case .unconfirmedAccess:
+            // A lost reply to a PIN change or deletion makes the old row
+            // unsafe. A partial list could auto-open the one remaining row.
+            // Use the picker's loading and Retry states until a fresh read.
+            profiles = []
+            isLoading = true
+            invalidateSelection = true
+        case .deleted:
+            profiles.removeAll { $0.id == edit.profile.id }
+            invalidateSelection = true
+        case .updated(let saved):
+            guard let index = profiles.firstIndex(where: { $0.id == saved.id }) else { return }
+            invalidateSelection = profiles[index].hasPin != saved.hasPin
+            profiles[index] = saved
+        }
+        if invalidateSelection, let accountID = edit.manager.account.localAccountId,
+           launchPreferences.rememberedProfile(forAccount: accountID)?.profileID == edit.profile.id {
+            launchPreferences.clearRememberedProfile(forAccount: accountID)
+        }
+        pickerGeneration = UUID()
+        // A new picker reads this account-wide list before the disk cache.
+        ResponseCache.shared.set(profiles, for: CacheKey.profiles)
+        let cached = profiles.map(AccountProfile.init)
+        Task {
+            if await TokenStore.shared.updateCachedProfiles(cached, maxProfiles: edit.household.maxProfiles,
+                                                            expected: edit.manager.account) {
+                AccountDirectory.shared.reload()
             }
         }
     }
@@ -107,7 +142,8 @@ class ProfileSelectionViewModel {
     private(set) var selectingProfileID: String?
 
     func beginSelection(_ profile: UserProfile) -> Bool {
-        guard selectingProfileID == nil, rememberOffer == nil else { return false }
+        guard selectingProfileID == nil, rememberOffer == nil,
+              profiles.contains(where: { $0.id == profile.id && !$0.hasPin }) else { return false }
         selectingProfileID = profile.id
         return true
     }
@@ -134,9 +170,13 @@ class ProfileSelectionViewModel {
     }
 
     private func select(_ profile: UserProfile, pin: String?, router: AppRouter) async throws {
+        let picker = router.profileFlowRevision
         guard await clearTemporaryManagementContextIfNeeded() else {
             throw ProfileManagementError.temporaryContextCleanupFailed
         }
+        guard let current = profiles.first(where: { $0.id == profile.id }),
+              current.hasPin == profile.hasPin else { throw ProfileTransitionError.identityChanged }
+        guard router.profileFlowRevision == picker else { return }
         try await auth.selectProfile(
             profileId: profile.id,
             pin: pin,
@@ -145,26 +185,47 @@ class ProfileSelectionViewModel {
         #if os(iOS)
         // Identity is committed at this point, so reveal Home immediately.
         // Optional settings and content warm-up must never hold the profile
-        // card on screen behind a slow server request.
-        router.resetToHome()
-        StartupContentPrefetcher.prefetchAuthenticatedContent()
+        // card on screen behind a slow server request: the cover waits for
+        // the first screen only briefly.
+        guard router.canOpenHome(fromPicker: picker) else { return }
+        let content = StartupContentPrefetcher.prefetchAuthenticatedContent()
         Task { await PlayerSettings.shared.refreshFromServer() }
+        await openHome(for: profile, picker: picker, content: content, router: router)
+        #elseif os(macOS)
+        let content = StartupContentPrefetcher.prefetchAuthenticatedContent()
+        await PlayerSettings.shared.refreshFromServer()
+        await openHome(for: profile, picker: picker, content: content, router: router)
         #else
         StartupContentPrefetcher.prefetchAuthenticatedContent()
         await PlayerSettings.shared.refreshFromServer()
-        #if os(tvOS)
+        guard router.canOpenHome(fromPicker: picker) else { return }
         if launchPreferences.isRememberOfferPending {
             rememberOffer = profile
             return
         }
-        #endif
         router.resetToHome()
         #endif
     }
 
+    #if !os(tvOS)
+    /// Home goes in under the cover, so it never shows half changed.
+    private func openHome(
+        for profile: UserProfile, picker: Int, content: Task<Void, Never>, router: AppRouter
+    ) async {
+        guard router.canOpenHome(fromPicker: picker) else { return }
+        if router.profileCover == nil {
+            router.coverApp(opening: profile)
+            try? await Task.sleep(for: .seconds(AppRouter.profileCoverFade))
+            guard router.canOpenHome(fromPicker: picker) else { return }
+        }
+        router.resetToHome()
+        router.uncoverApp(after: content)
+    }
+    #endif
+
     /// The picker itself has no active profile, but the server requires the
-    /// primary household profile (or admin role) for profile management.
-    /// Borrow that context just long enough to create a profile, then clear it.
+    /// primary household profile for profile management. Borrow it for
+    /// the editor, then clear it when the editor closes.
     func prepareForProfileManagement(pin: String? = nil) async throws {
         guard let primaryProfile else {
             throw ProfileManagementError.primaryProfileUnavailable
@@ -188,7 +249,6 @@ class ProfileSelectionViewModel {
               let temporaryManagementProfileID else { return true }
         let cleanupTask = Task {
             await auth.deactivateProfile(
-                preserveRememberedProfile: true,
                 expectedProfileID: temporaryManagementProfileID
             )
         }

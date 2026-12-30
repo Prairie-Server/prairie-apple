@@ -32,7 +32,6 @@ struct TVRequestsPage: View {
     @State private var mine = MyRequestsViewModel()
     @State private var marquee = TVFocusMarqueeModel()
     @State private var hasLoaded = false
-    @FocusState private var focusedKey: String?
     /// Last focused card, restored when the page returns from a detail push.
     @State private var lastFocusedKey: String?
     @State private var pendingEntryRequest: Int?
@@ -46,13 +45,20 @@ struct TVRequestsPage: View {
     }
 
     @ViewBuilder private var authorizedContent: some View {
-        // Built once per body pass: `focusedKey` re-runs body on every move.
+        // The layout and the focus observer share one snapshot of the rows.
         let rows = self.rows
         Group {
             if rows.isEmpty {
                 placeholder
             } else {
-                feed(rows)
+                FocusedFeed(
+                    rows: rows,
+                    context: FeedContext(router: ObjectIdentifier(router), locale: locale),
+                    lastFocusedKey: $lastFocusedKey,
+                    onFocus: { preview($0, in: rows) }
+                ) { focus in
+                    feed(rows, focus: focus)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -117,7 +123,7 @@ struct TVRequestsPage: View {
                     if direction == .up { onTopMenuFocusRequest?() }
                 }
         } else {
-            EmptyStateView(icon: emptyIcon, title: emptyTitle, subtitle: emptySubtitle)
+            EmptyStateView(icon: "tray", title: emptyTitle, subtitle: emptySubtitle)
                 .tvPageFocusOwner(
                     focusRequest: focusRequest,
                     isTopMenuFocused: isTopMenuFocused,
@@ -133,8 +139,6 @@ struct TVRequestsPage: View {
         case .mine: mine.error
         }
     }
-
-    private var emptyIcon: String { "tray" }
 
     private var emptyTitle: String {
         switch mode {
@@ -205,44 +209,71 @@ struct TVRequestsPage: View {
 
     // MARK: - Feed
 
-    private func feed(_ rows: [TVRequestRow]) -> some View {
+    private func feed(_ rows: [TVRequestRow], focus: CardFocus) -> some View {
         ZStack(alignment: .top) {
             TVSkylineBackdrop(model: marquee)
 
-            rowBand(rows)
+            rowBand(rows, focus: focus)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea(edges: .bottom)
 
-            TVSkylineMarquee(model: marquee, scale: .home)
+            TVSkylineMarquee(model: marquee)
                 .offset(y: PrairieTheme.Skyline.landingContentVerticalOffset)
         }
         .onAppear {
             marquee.resume()
             seedMarquee()
             requestEntryFocus(focusRequest)
-            restoreLastFocus()
+            restoreLastFocus(focus)
         }
         .onDisappear { marquee.suspend() }
-        .onChange(of: focusedKey) { _, key in
-            guard let key else { return }
-            lastFocusedKey = key
-            preview(key)
-        }
-        .preference(key: TVPageFocusBelowFirstRowKey.self, value: isFocusBelowFirstRow(rows))
     }
 
-    /// The last focused card sits on a row below the first, read against the
-    /// current rows. Up that reaches the bar from there is handed back to the
-    /// first row (#1152), as on Home.
-    private func isFocusBelowFirstRow(_ rows: [TVRequestRow]) -> Bool {
-        guard let lastFocusedKey,
-              let index = rows.firstIndex(where: { $0.contains(key: lastFocusedKey) }) else { return false }
-        return index > 0
+    private typealias CardFocus = FocusState<String?>.Binding
+
+    private struct FeedContext: Equatable {
+        let router: ObjectIdentifier
+        let locale: Locale
+    }
+
+    /// Keep focus local to the feed. A move updates the marquee and the
+    /// shell's Up handoff without projecting the catalog or rebuilding
+    /// its cards. A change to the rows supplies a new content closure.
+    private struct FocusedFeed<Content: View>: View {
+        let rows: [TVRequestRow]
+        let context: FeedContext
+        @Binding var lastFocusedKey: String?
+        let onFocus: (String) -> Void
+        @ViewBuilder let content: (CardFocus) -> Content
+
+        @FocusState private var key: String?
+        private let inputs = TVFocusInputs()
+
+        var body: some View {
+            TVFocusContent(inputs: inputs, context: context) {
+                content($key)
+            }
+            .equatable()
+            .onChange(of: key) { _, key in
+                guard let key else { return }
+                lastFocusedKey = key
+                onFocus(key)
+            }
+            .preference(key: TVPageFocusBelowFirstRowKey.self, value: isBelowFirstRow)
+        }
+
+        // Recheck the key against the current rows in case a request moved
+        // or disappeared while the shell had focus (#1152).
+        private var isBelowFirstRow: Bool {
+            guard let lastFocusedKey,
+                  let index = rows.firstIndex(where: { $0.contains(key: lastFocusedKey) }) else { return false }
+            return index > 0
+        }
     }
 
     /// The Skyline row band: native vertical scrolling clipped to the lower
     /// half, so rows appear from the same bottom area as Home.
-    private func rowBand(_ rows: [TVRequestRow]) -> some View {
+    private func rowBand(_ rows: [TVRequestRow], focus: CardFocus) -> some View {
         GeometryReader { proxy in
             let bandHeight = proxy.size.height * PrairieTheme.Skyline.rowBandHeightFraction
             let bandTop = min(
@@ -254,7 +285,7 @@ struct TVRequestsPage: View {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: PrairieTheme.Skyline.rowBandPreviewSpacing) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        rowView(row, isFirstRow: index == 0)
+                        rowView(row, isFirstRow: index == 0, focus: focus)
                             .fixedSize(horizontal: false, vertical: true)
                             .id(row.id)
                     }
@@ -266,7 +297,7 @@ struct TVRequestsPage: View {
             // Initial resolution lands on the first card; `.automatic`
             // keeps row-to-row movement geometric once inside.
             .defaultFocus(
-                $focusedKey,
+                focus,
                 rows.first.flatMap { row in row.items.first.map { row.key(for: $0) } },
                 priority: isTopMenuFocused || onTopMenuFocusRequest == nil ? .userInitiated : .automatic
             )
@@ -276,7 +307,7 @@ struct TVRequestsPage: View {
             .modifier(TVMenuEntryScroll(
                 request: appliedEntryRequest,
                 isTopMenuFocused: isTopMenuFocused,
-                onReady: claimEntryFocus
+                onReady: { claimEntryFocus($0, focus: focus) }
             ))
             .frame(width: proxy.size.width, height: visibleBandHeight, alignment: .topLeading)
             .clipped()
@@ -285,7 +316,7 @@ struct TVRequestsPage: View {
         }
     }
 
-    private func rowView(_ row: TVRequestRow, isFirstRow: Bool) -> some View {
+    private func rowView(_ row: TVRequestRow, isFirstRow: Bool, focus: CardFocus) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             RequestsSectionHeader(label: row.label, title: row.title)
                 .padding(.horizontal, PrairieTheme.Skyline.safeAreaX)
@@ -293,7 +324,7 @@ struct TVRequestsPage: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 40) {
                     ForEach(row.items) { item in
-                        card(item, key: row.key(for: item))
+                        card(item, key: row.key(for: item), focus: focus)
                     }
                 }
                 .padding(.horizontal, PrairieTheme.Skyline.safeAreaX)
@@ -311,32 +342,36 @@ struct TVRequestsPage: View {
     }
 
     @ViewBuilder
-    private func card(_ item: TVRequestItem, key: String) -> some View {
+    private func card(_ item: TVRequestItem, key: String, focus: CardFocus) -> some View {
         switch item {
         case .record(let record):
             RequestMediaCard(record: record, onTap: { router.openRequestRecord(record) })
                 .cardWidth(PrairieTheme.Skyline.densePosterCardWidth)
-                .focused($focusedKey, id: key)
-                .contextMenu {
+                .focused(focus, id: key)
+                .tvCardMenu {
+                    var actions: [TVCardMenuAction] = []
                     if mine.canCancel(record) {
-                        Button(role: .destructive) {
+                        actions.append(TVCardMenuAction(
+                            title: AppLanguage.string(.requestsActionCancel, locale: locale),
+                            systemImage: "xmark.circle", isDestructive: true
+                        ) {
                             Task { await mine.cancel(record, refresh: actionRefresh) }
-                        } label: {
-                            Label(.requestsActionCancel, systemImage: "xmark.circle")
-                        }
+                        })
                     }
                     if mine.canRemove(record) {
-                        Button(role: .destructive) {
+                        actions.append(TVCardMenuAction(
+                            title: AppLanguage.string(.requestsRowRemoveRequest, locale: locale),
+                            systemImage: "trash", isDestructive: true
+                        ) {
                             pendingRemoval = record
-                        } label: {
-                            Label(.requestsRowRemoveRequest, systemImage: "trash")
-                        }
+                        })
                     }
+                    return actions
                 }
         case .result(let result):
             RequestMediaCard(result: result, onTap: { router.openRequestResult(result) })
                 .cardWidth(PrairieTheme.Skyline.densePosterCardWidth)
-                .focused($focusedKey, id: key)
+                .focused(focus, id: key)
         }
     }
 
@@ -363,29 +398,29 @@ struct TVRequestsPage: View {
         appliedEntryRequest = request
     }
 
-    private func claimEntryFocus(_ request: Int) {
+    private func claimEntryFocus(_ request: Int, focus: CardFocus) {
         guard !isTopMenuFocused,
               appliedEntryRequest == request,
               let row = rows.first,
               let item = row.items.first else { return }
-        focusedKey = row.key(for: item)
+        focus.wrappedValue = row.key(for: item)
     }
 
     /// Returning from a pushed detail: put focus back on the launching card
     /// when the engine didn't already.
-    private func restoreLastFocus() {
-        guard let lastFocusedKey, focusedKey == nil, !isTopMenuFocused else { return }
+    private func restoreLastFocus(_ focus: CardFocus) {
+        guard let lastFocusedKey, focus.wrappedValue == nil, !isTopMenuFocused else { return }
         DispatchQueue.main.async {
-            if focusedKey == nil, rows.contains(where: { $0.contains(key: lastFocusedKey) }) {
-                focusedKey = lastFocusedKey
+            if focus.wrappedValue == nil, rows.contains(where: { $0.contains(key: lastFocusedKey) }) {
+                focus.wrappedValue = lastFocusedKey
             }
         }
     }
 
     // MARK: - Marquee
 
-    private func preview(_ key: String) {
-        guard let (row, item) = locate(key) else { return }
+    private func preview(_ key: String, in rows: [TVRequestRow]) {
+        guard let (row, item) = locate(key, in: rows) else { return }
         marquee.preview(Self.marqueeContent(item, row: row), neighborBackdropURLs: neighborBackdrops(of: item, in: row))
     }
 
@@ -394,9 +429,9 @@ struct TVRequestsPage: View {
         marquee.seed(Self.marqueeContent(item, row: row))
     }
 
-    private func locate(_ key: String) -> (TVRequestRow, TVRequestItem)? {
+    private func locate(_ key: String, in rows: [TVRequestRow]) -> (TVRequestRow, TVRequestItem)? {
         for row in rows {
-            if let item = row.items.first(where: { row.key(for: $0) == key }) {
+            if let item = row.item(for: key) {
                 return (row, item)
             }
         }
@@ -415,7 +450,7 @@ struct TVRequestsPage: View {
     static func marqueeContent(_ item: TVRequestItem, row: TVRequestRow) -> TVMarqueeContent {
         var meta: [String] = []
         if let year = item.year, year > 0 { meta.append(LocaleFormat.integer(year)) }
-        meta.append(item.mediaType.displayName)
+        meta.append(AppLanguage.string(item.mediaType.displayName))
         let progress: RequestProgress?
         let statusText: String?
         var rating: DisplayRating?
@@ -480,8 +515,13 @@ struct TVRequestRow: Identifiable {
     /// Page-unique focus key: the same title can sit in two rows.
     func key(for item: TVRequestItem) -> String { "\(id)|\(item.id)" }
 
+    func item(for key: String) -> TVRequestItem? {
+        guard key.hasPrefix("\(id)|") else { return nil }
+        return items.first { self.key(for: $0) == key }
+    }
+
     func contains(key: String) -> Bool {
-        items.contains { self.key(for: $0) == key }
+        item(for: key) != nil
     }
 }
 

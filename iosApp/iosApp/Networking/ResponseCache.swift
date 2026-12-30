@@ -240,6 +240,9 @@ enum CacheKey {
     static let history = "personal:history:v2"
     static let watchlist = "personal:watchlist"
     static let adminStats = "admin:stats"
+    /// Never holds a list. A changed mark invalidates it, so a read already
+    /// under way can't bring a cleared title back.
+    static let notInterested = "personal:not-interested"
     /// Libraries visible to the active profile — drives the Skyline
     /// type-derived tabs on tvOS.
     static let userLibraries = "user:libraries"
@@ -277,9 +280,8 @@ enum CacheKey {
     static func tvLibrary(libraryId: Int, filterKey: String) -> String {
         "tvlibrary:v2:\(libraryId):\(filterKey)"
     }
-    static func collectionItems(_ collectionId: String) -> String { "collection:\(collectionId):items" }
-    /// First page of a collection's items from the v2 catalog, kept apart
-    /// from the raw collection-items list.
+    /// First page of a collection's items from the v2 catalog, never the
+    /// whole collection.
     static func catalogCollectionItems(_ collectionId: String) -> String {
         "collection:\(collectionId):catalog:v2"
     }

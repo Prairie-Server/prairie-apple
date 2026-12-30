@@ -17,14 +17,10 @@ enum CarPlayTemplates {
         category: "CarPlay"
     )
 
-    static func canPush(on controller: CPInterfaceController) -> Bool {
-        controller.templates.count < maximumDepth
-    }
-
     /// Pushes `template` unless the stack is full. Returns whether it tried.
     @discardableResult
     static func push(_ template: CPTemplate, on controller: CPInterfaceController) -> Bool {
-        guard canPush(on: controller) else {
+        guard controller.templates.count < maximumDepth else {
             logger.notice("CarPlay push refused: the stack is at its limit")
             return false
         }
@@ -75,6 +71,40 @@ enum CarPlayTemplates {
     private nonisolated static func log(_ error: Error?, _ action: StaticString) {
         guard let error else { return }
         logger.error("CarPlay \(action, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+    }
+
+    static func profileItem(_ profile: UserProfile, current: Bool, select: @escaping @MainActor () -> Void) -> CPListItem {
+        let symbol = profile.hasPin ? "lock.fill" : (current ? "checkmark.circle.fill" : "person.crop.circle")
+        let item = CPListItem(text: profile.name, detailText: profile.hasPin ? AppLanguage.string(.profilesPinProtected) : nil,
+                              image: UIImage(systemName: symbol))
+        guard !profile.hasPin else {
+            item.isEnabled = false
+            return item
+        }
+        item.handler = { _, completion in
+            MainActor.assumeIsolated { select() }
+            completion()
+        }
+        return item
+    }
+
+    static func bookDetail(
+        _ book: CarPlayBookRow,
+        play: @escaping @MainActor (CPListItem, @escaping () -> Void) -> Void
+    ) -> CPListTemplate {
+        let summary = CPListItem(text: book.title, detailText: book.detail, image: UIImage(systemName: "book.closed.fill"))
+        summary.isEnabled = false
+        if let progress = book.progress { summary.playbackProgress = CGFloat(progress) }
+        let resume = book.progress.map { $0 > 0 && $0 < 1 } ?? false
+        let action = CPListItem(
+            text: AppLanguage.string(resume ? .detailResume : .commonPlay),
+            detailText: nil, image: UIImage(systemName: "play.fill")
+        )
+        action.handler = { [weak action] _, completion in
+            guard let action else { return completion() }
+            MainActor.assumeIsolated { play(action, completion) }
+        }
+        return CPListTemplate(title: book.title, sections: [CPListSection(items: [summary, action])])
     }
 
     // MARK: - List states

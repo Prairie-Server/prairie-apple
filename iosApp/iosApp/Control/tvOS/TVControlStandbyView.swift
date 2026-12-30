@@ -15,7 +15,7 @@ struct TVControlStandbyView: View {
 
             if state.preparing != nil {
                 RadialGradient(
-                    colors: [Color.prairiePrimary.opacity(0.18), .clear],
+                    colors: [Color.blue.opacity(0.22), Color.indigo.opacity(0.10), .clear],
                     center: .center,
                     startRadius: 40,
                     endRadius: 540
@@ -57,31 +57,18 @@ struct TVControlStandbyView: View {
     private var emblem: some View {
         ZStack {
             if state.preparing != nil {
-                PrairieControlPulseHalo(diameter: 150, color: .prairiePrimary)
+                PrairieControlLoadingMark(size: 150)
                     .transition(.opacity)
-            }
-
-            Circle()
-                .fill(Color.white.opacity(0.08))
-                .frame(width: 150, height: 150)
-
-            if state.preparing != nil {
-                PrairieControlLoadingRing(
-                    diameter: 150,
-                    lineWidth: 5,
-                    color: .prairiePrimary,
-                    trackColor: Color.white.opacity(0.14)
-                )
-                .transition(.opacity)
             } else {
+                Circle().fill(Color.white.opacity(0.08))
+                    .frame(width: 150, height: 150)
                 Circle()
                     .stroke(Color.white.opacity(0.12), lineWidth: 1)
                     .frame(width: 150, height: 150)
+                Image(systemName: "appletvremote.gen4")
+                    .font(.system(size: 86, weight: .medium))
+                    .foregroundStyle(Color.prairieOnSurface)
             }
-
-            Image(systemName: "appletvremote.gen4")
-                .font(.system(size: state.preparing != nil ? 64 : 86, weight: .medium))
-                .foregroundStyle(Color.prairieOnSurface)
         }
         .frame(width: 196, height: 196)
     }
@@ -122,7 +109,7 @@ struct TVControlStandbyView: View {
                 .foregroundStyle(Color.prairieSecondaryText)
                 .multilineTextAlignment(.center)
 
-            PrairieControlShimmerProgressBar(height: 6)
+            PrairieControlShimmerProgressBar(height: 5)
                 .frame(width: 420)
                 .padding(.top, 8)
         }
@@ -171,11 +158,11 @@ struct TVRemotePlaybackTransitionOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.92)
+            Color.black
                 .ignoresSafeArea()
 
             RadialGradient(
-                colors: [Color.prairiePrimary.opacity(0.2), .clear],
+                colors: [Color.blue.opacity(0.22), Color.indigo.opacity(0.10), .clear],
                 center: .center,
                 startRadius: 30,
                 endRadius: 560
@@ -183,25 +170,8 @@ struct TVRemotePlaybackTransitionOverlay: View {
             .ignoresSafeArea()
 
             VStack(spacing: 28) {
-                ZStack {
-                    PrairieControlPulseHalo(diameter: 132, color: .prairiePrimary)
-
-                    Circle()
-                        .fill(Color.white.opacity(0.08))
-                        .frame(width: 132, height: 132)
-
-                    PrairieControlLoadingRing(
-                        diameter: 132,
-                        lineWidth: 5,
-                        color: .prairiePrimary,
-                        trackColor: Color.white.opacity(0.14)
-                    )
-
-                    Image(systemName: "appletvremote.gen4")
-                        .font(.system(size: 54, weight: .medium))
-                        .foregroundStyle(Color.prairieOnSurface)
-                }
-                .frame(width: 176, height: 176)
+                PrairieControlLoadingMark(size: 150)
+                    .frame(width: 196, height: 196)
 
                 VStack(spacing: 14) {
                     TVRemoteTransitionStatusPill(isSwitching: transition.kind == .switching)
@@ -225,7 +195,7 @@ struct TVRemotePlaybackTransitionOverlay: View {
                         .multilineTextAlignment(.center)
                 }
 
-                PrairieControlShimmerProgressBar(height: 6)
+                PrairieControlShimmerProgressBar(height: 5)
                     .frame(width: 440)
                     .padding(.top, 4)
             }

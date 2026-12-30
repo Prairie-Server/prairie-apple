@@ -165,8 +165,8 @@ final class RequestsFeatureStore {
 }
 
 @MainActor
-final class LiveTVFeatureStore {
-    static let shared = LiveTVFeatureStore()
+final class PrairieLiveTVFeatureStore {
+    static let shared = PrairieLiveTVFeatureStore()
     func reset() {}
     func refresh() async {}
 }
@@ -238,10 +238,10 @@ enum LiveTVChannelListViewModel {
     /// exercising program schedule math without pulling SwiftUI list code.
     /// Uses the top-level `LiveTVNowNext` from `LiveTVModels.swift`.
     nonisolated static func nowNextMap(
-        programs: [LiveTVProgram],
+        programs: [PrairieLiveTVProgram],
         at now: Date
     ) -> [String: LiveTVNowNext] {
-        var grouped: [String: [LiveTVProgram]] = [:]
+        var grouped: [String: [PrairieLiveTVProgram]] = [:]
         for program in programs {
             grouped[program.channelId, default: []].append(program)
         }
@@ -249,7 +249,7 @@ enum LiveTVChannelListViewModel {
         for (channelId, list) in grouped {
             let sorted = list.sorted { $0.start < $1.start }
             let current = sorted.first { $0.start <= now && now < $0.stop }
-            let upcoming: LiveTVProgram?
+            let upcoming: PrairieLiveTVProgram?
             if let current {
                 upcoming = sorted.first { $0.start >= current.stop }
             } else {
@@ -262,10 +262,10 @@ enum LiveTVChannelListViewModel {
 
     /// Guide rows omit programmes that have already ended (`stop <= date`).
     nonisolated static func activeOrUpcomingPrograms(
-        _ programs: [LiveTVProgram],
+        _ programs: [PrairieLiveTVProgram],
         channelId: String,
         at date: Date
-    ) -> [LiveTVProgram] {
+    ) -> [PrairieLiveTVProgram] {
         programs
             .filter { $0.channelId == channelId && $0.stop > date }
             .sorted { $0.start < $1.start }

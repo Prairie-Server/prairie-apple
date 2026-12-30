@@ -27,6 +27,8 @@ struct APIv2PlaybackStartBody: Encodable {
     let watchPartyPreparation: WatchPartyPreparation?
     let bandwidthEstimateSource: String?
     let learnedLimit: String?
+    let origin: String?
+    let mediaTransport: String?
 
     init(_ request: PlaybackV3StartRequest, installationID: String) {
         installationId = installationID
@@ -50,6 +52,7 @@ struct APIv2PlaybackStartBody: Encodable {
         clientPlaybackContext = request.clientPlaybackContext
         allowAlternateVersions = request.allowAlternateVersions
         watchPartyPreparation = request.watchPartyPreparation
+        mediaTransport = request.mediaTransport
         // Only the buffering-quality members the server accepts.
         let permitted = PlaybackV3BufferingQualityRequest.permittedMembers(
             clientFeatures: request.clientFeatures,
@@ -59,6 +62,7 @@ struct APIv2PlaybackStartBody: Encodable {
         )
         bandwidthEstimateSource = permitted.bandwidthEstimateSource
         learnedLimit = permitted.learnedLimit
+        origin = request.origin
     }
 }
 
@@ -136,6 +140,7 @@ struct APIv2PlaybackPlan: Decodable {
     let availableQualities: [PlaybackV3AvailableQuality]
     let bandwidthLimit: PlaybackV3BandwidthLimit?
     let activeQuality: String?
+    let mediaTransport: String?
 
     func legacy() throws -> PlaybackV3Plan {
         PlaybackV3Plan(
@@ -162,7 +167,8 @@ struct APIv2PlaybackPlan: Decodable {
             subtitleFidelityPolicy: subtitleFidelityPolicy,
             availableQualities: availableQualities,
             bandwidthLimit: bandwidthLimit,
-            activeQuality: activeQuality)
+            activeQuality: activeQuality,
+            mediaTransport: mediaTransport)
     }
 }
 
@@ -216,9 +222,17 @@ struct APIv2PlaybackCapabilities: Decodable {
     /// How long a speed reading stays current.
     let bandwidthProbeMaxAgeSeconds: Int?
 
-    static let notConfigured = PlaybackV3TerminalFailure(reason: "playback_not_configured",
-        message: "API v2 playback is not configured on this server. Ask the server administrator to finish playback setup.",
-        retryable: false)
+    static var notConfigured: PlaybackV3TerminalFailure {
+        appFailure(reason: "playback_not_configured", .errorsApplePlaybackNotConfigured)
+    }
+
+    /// A refusal this app words itself: English for the server and the logs,
+    /// the app's language on screen.
+    private static func appFailure(reason: String, _ text: LocalizedStringResource) -> PlaybackV3TerminalFailure {
+        PlaybackV3TerminalFailure(reason: reason,
+            message: AppLanguage.inEnglish { AppLanguage.string(text) }, retryable: false,
+            displayMessage: AppLanguage.string(text))
+    }
 
     /// The installation id every mutation must echo, once the server offers
     /// the whole contract this client plays through: protocol 3, the neutral
@@ -228,11 +242,10 @@ struct APIv2PlaybackCapabilities: Decodable {
         if state == "unsupported" {
             throw PlaybackV3TerminalFailure(reason: "playback_unsupported",
                 message: "This server does not support API v2 playback. Update the server to start watching.",
-                retryable: false)
+                retryable: false, displayMessage: UpdateRequirement.serverMessage)
         }
         guard state == "available", allowed else {
-            throw PlaybackV3TerminalFailure(reason: "playback_unavailable",
-                message: "Playback is not available for this profile.", retryable: false)
+            throw Self.appFailure(reason: "playback_unavailable", .errorsApplePlaybackNotAvailableForProfile)
         }
         let required = [PlaybackProtocolV3.planFeature, PlaybackProtocolV3.neutralContractFeature,
                         PlaybackProtocolV3.headerAuthenticatedMediaFeature, PlaybackSequencedContract.feature]
@@ -329,14 +342,22 @@ struct APIv2PlaybackBandwidthProbeResult: Encodable, Equatable, Sendable {
     /// automatic quick test. A manual result above the stored learned limit
     /// clears it. Sent only when true, like `lower_bound`.
     let manual: Bool?
+    /// The `Prairie-Connection-Receipt` the probe's bytes came with, so the
+    /// server files the result under the connection that carried them. A
+    /// device that holds a Direct connections enrollment must return it.
+    /// Sent only when the probe gave one: a server that sends none may not
+    /// know the member.
+    let connectionReceipt: String?
 
-    init(kbps: Int, bytes: Int, durationMs: Int, transport: String, lowerBound: Bool, manual: Bool = false) {
+    init(kbps: Int, bytes: Int, durationMs: Int, transport: String, lowerBound: Bool, manual: Bool = false,
+         connectionReceipt: String? = nil) {
         self.kbps = kbps
         self.bytes = bytes
         self.durationMs = durationMs
         self.transport = transport
         self.lowerBound = lowerBound ? true : nil
         self.manual = manual ? true : nil
+        self.connectionReceipt = connectionReceipt
     }
 }
 

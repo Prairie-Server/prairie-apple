@@ -1,4 +1,3 @@
-#if os(macOS)
 import SwiftUI
 
 /// The Mac's grouped sidebar: Home, then collapsible Libraries, Discover, and
@@ -61,10 +60,8 @@ struct MacSidebar: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ProfileAvatarMenu(
                 profile: profileStore.profile,
-                showsName: true,
                 onOpenSettings: { openSettings() },
                 onOpenRequests: { onSelect(.app(.requests)) },
-                onSwitchProfile: { router.switchProfile() },
                 onSignOut: { router.signOutAndReset() }
             )
             .menuIndicator(.hidden)
@@ -151,4 +148,3 @@ private struct MacSidebarRow: View {
         Image(systemName: isSelected ? destination.selectedIcon : destination.icon)
     }
 }
-#endif

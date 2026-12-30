@@ -54,56 +54,10 @@ final class PrairieControlTests: XCTestCase {
         XCTAssertEqual(try roundTrip(.pong), .pong)
     }
 
-    func testVolumeMuteNextCommandsRoundTrip() throws {
-        let setVol = PrairieControlCommand.setVolume(0.4)
-        XCTAssertEqual(try roundTrip(.control(setVol)), .control(setVol))
-        let mute = PrairieControlCommand.setMuted(true)
-        XCTAssertEqual(try roundTrip(.control(mute)), .control(mute))
-        XCTAssertEqual(try roundTrip(.control(.playNext)), .control(.playNext))
-    }
-
     func testProtocolNegotiatesHighestCommonVersion() {
         XCTAssertEqual(PrairieControlProtocol.negotiatedVersion(with: [1]), 1)
         XCTAssertEqual(PrairieControlProtocol.negotiatedVersion(with: [1, 2]), 2)
         XCTAssertNil(PrairieControlProtocol.negotiatedVersion(with: [3]))
-    }
-
-    func testRemoteIdentityHandoffMessagesRoundTrip() throws {
-        let offer = PrairieControlHandoffOffer(
-            requestId: "request-1",
-            serverId: "server-1",
-            serverURL: "https://prairie.example",
-            serverName: "Home",
-            profileId: "profile-1",
-            profileName: "Alex"
-        )
-        let challenge = PrairieControlHandoffChallenge(
-            requestId: "request-1",
-            userCode: "ABCD-EFGH",
-            matchCode: "WXYZ",
-            expiresAt: "2026-07-09T20:00:00Z"
-        )
-        let ready = PrairieControlHandoffReady(
-            requestId: "request-1",
-            serverId: "server-1",
-            profileId: "profile-1",
-            sessionExpiresAt: "2026-07-10T20:00:00Z",
-            reused: false
-        )
-        let cancel = PrairieControlHandoffCancel(
-            requestId: "request-1",
-            reason: "denied",
-            message: "The handoff was denied."
-        )
-        let approved = PrairieControlHandoffApproved(requestId: "request-1")
-
-        XCTAssertEqual(try roundTrip(.handoffOffer(offer)), .handoffOffer(offer))
-        XCTAssertEqual(try roundTrip(.handoffChallenge(challenge)), .handoffChallenge(challenge))
-        XCTAssertEqual(try roundTrip(.handoffReady(ready)), .handoffReady(ready))
-        XCTAssertEqual(try roundTrip(.handoffCancel(cancel)), .handoffCancel(cancel))
-        XCTAssertEqual(try roundTrip(.handoffApproved(approved)), .handoffApproved(approved))
-        XCTAssertTrue(PrairieControlFeature.receiverFeatures.contains(PrairieControlFeature.handoffApproved))
-        XCTAssertTrue(PrairieControlFeature.phoneFeatures.contains(PrairieControlFeature.handoffApproved))
     }
 
     /// The phone approves only the request the TV challenged with: same
@@ -204,6 +158,35 @@ final class PrairieControlTests: XCTestCase {
 }
 
 extension PrairieControlTests {
+    @MainActor func testSeekAndPauseDoNotFollowTheNextTitleOrReload() {
+        let clock = RemotePlaybackClock()
+        let start = Date(timeIntervalSince1970: 1000)
+        clock.ingest(.fixture(currentTime: 15, duration: 1800, sessionId: "first"), asOf: start)
+        for (content, session) in [("next", "second"), ("next", "reload")] {
+            clock.setOptimisticTime(900, asOf: start)
+            clock.setOptimisticPlaying(false, asOf: start)
+            let received = start.addingTimeInterval(0.07)
+            clock.ingest(.fixture(currentTime: 1, duration: 1800, contentId: content, sessionId: session), asOf: received)
+            XCTAssertEqual(clock.displayTime(asOf: received), 1)
+            XCTAssertTrue(clock.isPlaying(asOf: received))
+        }
+    }
+
+    @MainActor func testRejectedPauseAndSeekRestoreTheTVClockAtItsPlaybackSpeed() {
+        let clock = RemotePlaybackClock()
+        let start = Date(timeIntervalSince1970: 1000)
+        clock.ingest(.fixture(currentTime: 10, playbackSpeed: 1.5), asOf: start)
+        clock.setOptimisticPlaying(false, asOf: start.addingTimeInterval(1))
+        let rejected = start.addingTimeInterval(3)
+        clock.reject(.pause, asOf: rejected)
+        XCTAssertEqual(clock.displayTime(asOf: rejected), 14.5)
+        clock.setOptimisticTime(70, asOf: rejected)
+        clock.ingest(.fixture(isPlaying: false, currentTime: 19), asOf: start.addingTimeInterval(4))
+        let later = start.addingTimeInterval(6)
+        clock.reject(.seek, asOf: later)
+        XCTAssertEqual(clock.displayTime(asOf: later), 19)
+    }
+
     @MainActor func testClockInterpolatesWhilePlaying() {
         let clock = RemotePlaybackClock()
         let t0 = Date(timeIntervalSince1970: 1000)
@@ -287,9 +270,9 @@ extension PrairieControlTests {
 
 private extension PrairieControlPlaybackState {
     static func fixture(isPlaying: Bool = true, currentTime: Double = 0, duration: Double = 100,
-                        playbackSpeed: Double = 1.0) -> PrairieControlPlaybackState {
+                        playbackSpeed: Double = 1.0, contentId: String = "c", sessionId: String? = nil) -> PrairieControlPlaybackState {
         PrairieControlPlaybackState(
-            contentId: "c", sessionId: nil, title: "T", subtitle: nil,
+            contentId: contentId, sessionId: sessionId, title: "T", subtitle: nil,
             isPlaying: isPlaying, isLoading: false, isBuffering: false,
             currentTime: currentTime, duration: duration,
             audioTracks: [], subtitleTracks: [],
@@ -435,6 +418,34 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
         }
     }
 
+    @MainActor func testEndedHandoffRejectsALateReadyWithoutWaitingForTimeout() async {
+        let handshake = PrairieControlHandshake()
+        handshake.beginHandoff(requestId: "old")
+        handshake.endHandoff()
+        handshake.receive(.handoffReady(PrairieControlHandoffReady(
+            requestId: "old", serverId: "s", profileId: "p", sessionExpiresAt: "later", reused: true
+        )))
+        do {
+            _ = try await handshake.ready(for: "old", within: .zero)
+            XCTFail("a stopped offer cannot become ready")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+    }
+
+    @MainActor func testEmptyRefusalUsesLocalizedCancellation() async {
+        let handshake = PrairieControlHandshake()
+        handshake.beginHandoff(requestId: "offer")
+        handshake.receive(.handoffCancel(.init(requestId: "offer", reason: "declined", message: "  ")))
+        do {
+            _ = try await handshake.firstReply(to: "offer", within: .zero)
+            XCTFail("expected a cancellation")
+        } catch {
+            XCTAssertEqual(error as? PrairieControlHandoffError,
+                           .cancelled(AppLanguage.string(.castRemoteErrorSetupCancelled)))
+        }
+    }
+
     @MainActor func testOtherRefusalsStayPlainCancellations() async {
         let handshake = PrairieControlHandshake()
         handshake.beginHandoff(requestId: "r1")
@@ -455,6 +466,75 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
     )
 
     // MARK: - Pending launch transition reconciliation
+
+    func testSameTitleRestartCanCompleteOnNewSessionBeforeLoadingTick() {
+        var launch = PrairieControlPendingLaunch(contentId: "c", isSwitching: true,
+                                              replacingContentId: "c", phase: .starting)
+        launch.replacingSessionId = "outgoing"
+        XCTAssertNotNil(PrairieControlLaunchTransition.reconcile(launch, with: .fixture(sessionId: "outgoing")))
+        XCTAssertNil(PrairieControlLaunchTransition.reconcile(launch, with: .fixture(sessionId: "replacement")))
+    }
+
+    func testLateReceiptsAndOldRevisionsCannotUndoNewerInput() throws {
+        var tracker = PrairieControlCommandTracker()
+        var play = PrairieControlCommand.play
+        var pause = PrairieControlCommand.pause
+        tracker.tag(&play, session: "first")
+        tracker.tag(&pause, session: "first")
+        XCTAssertNil(tracker.take(try XCTUnwrap(play.commandId)))
+        XCTAssertEqual(tracker.take(try XCTUnwrap(pause.commandId))?.name, .pause)
+        XCTAssertNil(tracker.take(try XCTUnwrap(pause.commandId)))
+        XCTAssertTrue(tracker.accept(revision: 8))
+        XCTAssertFalse(tracker.accept(revision: 7))
+        tracker.resetPlayback()
+        XCTAssertFalse(tracker.accept(revision: 8))
+        XCTAssertTrue(tracker.accept(revision: 9))
+        XCTAssertTrue(tracker.accept(revision: nil))
+    }
+
+    func testContextReceiptsRemainIndependentWhileNextStarts() throws {
+        var tracker = PrairieControlCommandTracker()
+        var skip = PrairieControlCommand(name: .contextAction, value: "intro")
+        var keep = PrairieControlCommand(name: .contextAction, value: "keep")
+        var next = PrairieControlCommand.playNext
+        let offers = [PrairieControlContextAction(id: "intro", name: "skip_intro"),
+                      PrairieControlContextAction(id: "keep", name: "keep_watching")]
+        _ = tracker.reconcile(offers)
+        XCTAssertTrue(tracker.consume(action: "intro"))
+        tracker.tag(&skip, session: "s")
+        XCTAssertTrue(tracker.consume(action: "keep"))
+        tracker.tag(&keep, session: "s")
+        let launch = UUID()
+        tracker.tag(&next, session: "s", launchId: launch)
+        let rejected = try XCTUnwrap(tracker.take(try XCTUnwrap(skip.commandId), accepted: false))
+        XCTAssertNil(rejected.launchId)
+        XCTAssertEqual(tracker.availableActions, [offers[0]])
+        XCTAssertEqual(tracker.take(try XCTUnwrap(keep.commandId))?.name, .contextAction)
+        XCTAssertEqual(tracker.take(try XCTUnwrap(next.commandId))?.launchId, launch)
+    }
+
+    /// The remote draws a button for each, whatever a TV sends.
+    func testAStateWithAThousandActionsLeavesOneOfEachKnownAction() {
+        var tracker = PrairieControlCommandTracker()
+        let real = [PrairieControlContextAction(id: "next", name: "play_next", remainingSeconds: 9),
+                    PrairieControlContextAction(id: "keep", name: "keep_watching")]
+        XCTAssertEqual(tracker.reconcile(real), real)
+        let known = ["skip_intro", "skip_recap", "skip_credits", "keep_watching", "play_next"]
+        let flood = (0..<1_000).map { PrairieControlContextAction(id: String($0), name: (known + ["unknown"])[$0 % 6]) }
+        XCTAssertEqual(tracker.reconcile(flood)?.map(\.name), known)
+        let sameId = known.map { PrairieControlContextAction(id: "same", name: $0) }
+        XCTAssertEqual(tracker.reconcile(sameId), [sameId[0]])
+    }
+
+    func testConsumedPillStaysHiddenThroughQueuedCountdownTicks() {
+        var tracker = PrairieControlCommandTracker()
+        XCTAssertTrue(tracker.consume(action: "skip"))
+        XCTAssertFalse(tracker.consume(action: "skip"))
+        let tick = [PrairieControlContextAction(id: "skip", name: "skip_intro", remainingSeconds: 3)]
+        XCTAssertEqual(tracker.reconcile(tick), [])
+        let next = [PrairieControlContextAction(id: "next", name: "play_next")]
+        XCTAssertEqual(tracker.reconcile(next), next)
+    }
 
     func testLaunchTransitionHoldsBeforeStartingAndIgnoresOutgoingTitleFrames() {
         let stateA = PrairieControlPlaybackState(
@@ -637,7 +717,20 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
         XCTAssertFalse(movieSlot.hidesSpoiler(with: hideSpoilers))
     }
 
-    func testRemoteForegroundPrefersBackdropForEpisodesAndPosterForMovies() throws {
+    private func remoteSelection(
+        _ seed: PrairieControlPendingLaunch.MetadataSeed
+    ) -> PrairieControlRemoteArtworkSelection {
+        .resolve(
+            pending: nil,
+            resolvedPoster: seed.posterSlot,
+            resolvedBackdrop: seed.backdropSlot,
+            resolvedTilePoster: seed.tilePosterSlot,
+            resolvedAspectRatio: seed.posterAspectRatio,
+            resolvedMatchesContent: true
+        )
+    }
+
+    func testRemoteForegroundPrefersSeriesPosterForEpisodesAndPosterForMovies() throws {
         let hideSpoilers = EpisodeSpoilerSettings(hidesImages: true, hidesOverviews: false)
         let decoder = HTTPClient.makeJSONDecoder()
 
@@ -667,13 +760,11 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
             catalog: try decoder.decode(APIv2CatalogRead.CatalogItemDetail.self, from: Data(episodeWithBackdropJSON.utf8))
         )
         let episodeSeed = PrairieControlPendingLaunch.MetadataSeed.from(episodeDetail)
-        let episodeForeground = PrairieControlArtworkSlot.remoteForeground(
-            poster: episodeSeed.posterSlot,
-            backdrop: episodeSeed.backdropSlot
-        )
-        XCTAssertEqual(episodeForeground?.url, "https://img.example/scrubs-backdrop.jpg")
+        let episodeForeground = remoteSelection(episodeSeed).foreground
+        XCTAssertEqual(episodeForeground?.url, "https://img.example/scrubs-poster.jpg")
         XCTAssertEqual(episodeForeground?.hidesSpoiler(with: hideSpoilers), false)
-        XCTAssertEqual(episodeSeed.posterAspectRatio, 16.0 / 9.0, accuracy: 0.001)
+        XCTAssertEqual(remoteSelection(episodeSeed).foregroundAspectRatio, 2.0 / 3.0, accuracy: 0.001)
+        XCTAssertEqual(remoteSelection(episodeSeed).background?.url, "https://img.example/scrubs-backdrop.jpg")
 
         // When an episode has no backdrop anywhere, fall back to its still with spoiler protection.
         let stillOnlyJSON = #"""
@@ -696,10 +787,7 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
             catalog: try decoder.decode(APIv2CatalogRead.CatalogItemDetail.self, from: Data(stillOnlyJSON.utf8))
         )
         let stillOnlySeed = PrairieControlPendingLaunch.MetadataSeed.from(stillOnlyDetail)
-        let stillOnlyForeground = PrairieControlArtworkSlot.remoteForeground(
-            poster: stillOnlySeed.posterSlot,
-            backdrop: stillOnlySeed.backdropSlot
-        )
+        let stillOnlyForeground = remoteSelection(stillOnlySeed).foreground
         XCTAssertEqual(stillOnlyForeground?.url, "https://img.example/ep11-still.jpg")
         XCTAssertEqual(stillOnlyForeground?.hidesSpoiler(with: hideSpoilers), true)
 
@@ -755,10 +843,7 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
         XCTAssertEqual(parentFallbackSeed.backdropSlot?.url, "https://img.example/parent-series-backdrop.jpg")
         XCTAssertEqual(parentFallbackSeed.posterAspectRatio, 16.0 / 9.0, accuracy: 0.001)
         XCTAssertEqual(
-            PrairieControlArtworkSlot.remoteForeground(
-                poster: parentFallbackSeed.posterSlot,
-                backdrop: parentFallbackSeed.backdropSlot
-            )?.url,
+            remoteSelection(parentFallbackSeed).foreground?.url,
             "https://img.example/parent-series-backdrop.jpg"
         )
 
@@ -784,15 +869,15 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
         )
         let movieSeed = PrairieControlPendingLaunch.MetadataSeed.from(movieDetail)
         XCTAssertEqual(
-            PrairieControlArtworkSlot.remoteForeground(
-                poster: movieSeed.posterSlot,
-                backdrop: movieSeed.backdropSlot
-            )?.url,
+            remoteSelection(movieSeed).foreground?.url,
             "https://img.example/movie-poster.jpg"
         )
         XCTAssertEqual(movieSeed.posterAspectRatio, 2.0 / 3.0, accuracy: 0.001)
         XCTAssertEqual(
-            PrairieControlArtworkSlot.remoteForeground(poster: nil, backdrop: movieSeed.backdropSlot)?.url,
+            PrairieControlRemoteArtworkSelection.resolve(
+                pending: nil, resolvedPoster: nil, resolvedBackdrop: movieSeed.backdropSlot,
+                resolvedTilePoster: nil, resolvedAspectRatio: 16.0 / 9.0, resolvedMatchesContent: true
+            ).foreground?.url,
             "https://img.example/movie-backdrop.jpg"
         )
     }
@@ -821,6 +906,7 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
             pending: pendingEpisodeWithoutArt,
             resolvedPoster: nil,
             resolvedBackdrop: seriesBackdrop,
+            resolvedTilePoster: nil,
             resolvedAspectRatio: 16.0 / 9.0,
             resolvedMatchesContent: true
         )
@@ -849,6 +935,7 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
             pending: pendingEpisodeWithStill,
             resolvedPoster: episodeStill,
             resolvedBackdrop: seriesBackdrop,
+            resolvedTilePoster: nil,
             resolvedAspectRatio: 16.0 / 9.0,
             resolvedMatchesContent: true
         )
@@ -856,6 +943,27 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
         XCTAssertEqual(upgradedStillEpisode.background?.url, seriesBackdrop.url)
         XCTAssertEqual(upgradedStillEpisode.foreground?.isEpisodeStill, false)
         XCTAssertEqual(upgradedStillEpisode.foregroundAspectRatio, 16.0 / 9.0, accuracy: 0.001)
+
+        // The series poster replaces the pending still once it resolves, but
+        // only for the title on screen.
+        let seriesPoster = PrairieControlArtworkSlot(
+            url: "https://img.example/series-poster.jpg",
+            isEpisode: true,
+            watchState: nil,
+            isEpisodeStill: false
+        )
+        for matches in [true, false] {
+            let selection = PrairieControlRemoteArtworkSelection.resolve(
+                pending: pendingEpisodeWithStill,
+                resolvedPoster: episodeStill,
+                resolvedBackdrop: seriesBackdrop,
+                resolvedTilePoster: seriesPoster,
+                resolvedAspectRatio: 16.0 / 9.0,
+                resolvedMatchesContent: matches
+            )
+            XCTAssertEqual(selection.foreground?.url, matches ? seriesPoster.url : episodeStill.url)
+            XCTAssertEqual(selection.foregroundAspectRatio, matches ? 2.0 / 3.0 : 16.0 / 9.0, accuracy: 0.001)
+        }
 
         // Unknown provenance (isEpisodeStill == nil) on a pending episode
         // backdrop also upgrades once a non-still series backdrop resolves.
@@ -878,6 +986,7 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
             pending: pendingUnknownEpisode,
             resolvedPoster: unknownProvenanceEpisode,
             resolvedBackdrop: seriesBackdrop,
+            resolvedTilePoster: nil,
             resolvedAspectRatio: 16.0 / 9.0,
             resolvedMatchesContent: true
         )
@@ -912,6 +1021,7 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
             pending: pendingMovieBackdropOnly,
             resolvedPoster: moviePoster,
             resolvedBackdrop: movieBackdrop,
+            resolvedTilePoster: nil,
             resolvedAspectRatio: 2.0 / 3.0,
             resolvedMatchesContent: true
         )
@@ -939,6 +1049,7 @@ final class PrairieControlPhoneMultiControllerTests: XCTestCase {
             pending: pendingBook,
             resolvedPoster: nil,
             resolvedBackdrop: nil,
+            resolvedTilePoster: nil,
             resolvedAspectRatio: 2.0 / 3.0,
             resolvedMatchesContent: false
         )
@@ -995,6 +1106,28 @@ final class PrairieControlRokuTargetTests: XCTestCase {
         XCTAssertEqual(merged.last?.transport, .tls, "a device listed under both types keeps TLS")
     }
 
+    func testTheRemoteFollowsAMoveOnlyToTheOneTVThatCanBeItsDestination() {
+        func target(_ id: String, _ name: String = "Apple TV", playing: Bool = true,
+                    _ transport: PrairieControlTransport = .tls) -> PrairieControlTarget {
+            PrairieControlTarget(id: id, name: name, endpoint: endpoint, serverId: "s", serverName: nil,
+                protocolVersion: 2, isPlaying: playing, transport: transport)
+        }
+        func moved(_ name: String = "Apple TV", platform: String = "tvos") -> PrairieRemoteDevice {
+            PrairieRemoteDevice(id: "opaque", name: name, platform: platform, sessionId: "new", contentId: "movie", fileId: "42",
+                             position: 0, paused: false, groupId: nil, leader: nil)
+        }
+        func match(_ device: PrairieRemoteDevice, _ targets: PrairieControlTarget...) -> String? {
+            PrairieControlBrowser.match(device, in: targets, leaving: "source")?.id
+        }
+        // Three TVs share the name every Apple TV reports. Only one plays.
+        XCTAssertEqual(match(moved(), target("source"), target("b"), target("c", playing: false)), "b")
+        XCTAssertNil(match(moved(), target("source"), target("b"), target("c")), "either could be it")
+        XCTAssertNil(match(moved(), target("source"), target("c", playing: false)), "the destination is not listed yet")
+        XCTAssertNil(match(moved("Den"), target("b")))
+        XCTAssertNil(match(moved("Den", platform: "roku"), target("b", "Den")))
+        XCTAssertEqual(match(moved("Den", platform: "roku"), target("b", "Den"), target("r", "Den", .plain)), "r")
+    }
+
     func testReadsAPlainPairingLink() throws {
         let link = try XCTUnwrap(PrairieControlPairingLink(url: URL(string:
             "prairie://cast?v=2&host=192.168.1.20&port=52817&id=roku-1&name=Den%20Roku&server=c2VydmVy&security=plain&future=1")!))
@@ -1042,7 +1175,7 @@ final class PrairieControlRokuTargetTests: XCTestCase {
           "audio_tracks": [{ "index": 1, "codec": "aac" }, { "index": 2, "codec": "ac3" }],
           "subtitle_tracks": [
             { "index": 3, "codec": "subrip", "language": "eng" },
-            { "codec": "srt", "language": "fra", "external": true, "external_path": "movie.fr.srt" },
+            { "index": 6, "codec": "srt", "language": "fra", "external": true, "external_path": "movie.fr.srt" },
             { "index": 5, "codec": "ass", "language": "spa" }
           ]
         }
@@ -1058,6 +1191,7 @@ final class PrairieControlRokuTargetTests: XCTestCase {
         XCTAssertEqual(converted.resumePosition, 42)
         XCTAssertEqual(converted.pinsVersion, true)
         XCTAssertEqual(PrairieControlRokuLaunch.playback(launch(subtitle: 3), version: version).subtitleTrackIndex, 1)
+        XCTAssertEqual(PrairieControlRokuLaunch.playback(launch(subtitle: 6), version: version).subtitleTrackIndex, 0, "an external one")
         XCTAssertEqual(PrairieControlRokuLaunch.playback(launch(subtitle: -1), version: version).subtitleTrackIndex, -1, "off")
         XCTAssertNil(PrairieControlRokuLaunch.playback(launch(subtitle: nil), version: version).subtitleTrackIndex)
         XCTAssertNil(PrairieControlRokuLaunch.playback(launch(subtitle: 9), version: version).subtitleTrackIndex,

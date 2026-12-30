@@ -364,29 +364,61 @@ actor PrairieAPI {
     /// `includeTechnical` the server skips the file-derived resolution /
     /// audio / subtitle facets. Facets follow the profile's library access,
     /// so the read is refused if the owner changed while it was in flight.
-    func catalogFilters(libraryId: Int?, includeTechnical: Bool = true) async throws -> APIv2CatalogFilters {
+    func catalogFilters(
+        libraryId: Int?, source: String? = nil, includeTechnical: Bool = true
+    ) async throws -> APIv2CatalogFilters {
         let auth = try await detailReadAuth()
         let filters = try await apiV2Client.catalogFilters(
-            libraryId: libraryId.map(String.init), includeTechnical: includeTechnical, auth: auth
+            libraryId: libraryId.map(String.init), source: source, includeTechnical: includeTechnical, auth: auth
         )
         try await requireCurrentOwner(auth)
         return filters
     }
 
-    func seasons(seriesId: String, libraryId: Int? = nil) async throws -> SeasonsResponse {
+    /// The series' seasons. Apple TV's season row shows labels only, so
+    /// there the posters are read only with `posters`: for the series
+    /// detail, whose missing and upcoming cards fall back to them. Other
+    /// platforms always read them.
+    func seasons(seriesId: String, libraryId: Int? = nil, posters: Bool = false) async throws -> SeasonsResponse {
         let auth = try await detailReadAuth()
         #if os(tvOS)
-        let includeArtwork: Bool? = false
+        let includeArtwork: Bool? = posters ? nil : false
         #else
         let includeArtwork: Bool? = nil
         #endif
         let seasons = try await apiV2Client.catalogSeasons(
             seriesId: seriesId, libraryId: libraryId.map(String.init),
-            artwork: await artworkQuery(.seasons), includeArtwork: includeArtwork, auth: auth
+            artwork: await artworkQuery(posters ? .seriesSeasons : .seasons), includeArtwork: includeArtwork,
+            auth: auth
         )
         let response = SeasonsResponse(seasons: try seasons.map { try Season(catalog: $0) })
         try await requireCurrentOwner(auth)
         return response
+    }
+
+    /// Whether the server lists a season's fileless episodes, and a
+    /// series' fileless seasons.
+    func unavailableEpisodesSupport() async throws -> UnavailableEpisodesSupport {
+        try await apiV2Client.unavailableEpisodesSupport()
+    }
+
+    /// The series' fileless seasons, missing or upcoming as of `today`.
+    func unavailableSeasons(seriesId: String, libraryId: Int? = nil, today: String) async throws -> [UnavailableSeason] {
+        try await apiV2Client.catalogUnavailableSeasons(
+            seriesId: seriesId, libraryId: libraryId.map(String.init), today: today,
+            artwork: await artworkQuery(.seasons))
+    }
+
+    /// The season's fileless episodes, upcoming and missing.
+    func unavailableEpisodes(seasonId: String, libraryId: Int? = nil) async throws -> [EpisodeListItem] {
+        let episodes = try await apiV2Client.catalogUnavailableEpisodes(
+            seasonId: seasonId, libraryId: libraryId.map(String.init), artwork: await artworkQuery(.episodes))
+        return try episodes.map { try EpisodeListItem(catalog: $0) }
+    }
+
+    /// What the season's missing cards offer to request.
+    func seasonRequestState(seasonId: String, libraryId: Int? = nil) async throws -> EpisodeGapSeasonRead {
+        try await apiV2Client.catalogRequestState(seasonId: seasonId, libraryId: libraryId.map(String.init))
     }
 
     func episodes(seriesId: String, seasonNumber: Int, libraryId: Int? = nil) async throws -> EpisodesResponse {
@@ -584,18 +616,18 @@ actor PrairieAPI {
 
     // --- Personal data ---
 
-    /// The acting profile's whole favorites list, read page by page from
-    /// `/api/v2/favorites`. The screens filter it locally by media type.
-    func favorites() async throws -> CatalogResponse {
-        try await personalList(.favorites)
+    /// Whether the server lists Not interested titles. Throws on a server
+    /// that predates the feature, as on any failed read.
+    func offersNotInterested() async throws -> Bool {
+        let auth = try await detailReadAuth()
+        let offered = try await apiV2Client.offersNotInterested(auth: auth)
+        try await requireCurrentOwner(auth)
+        return offered
     }
 
-    /// The acting profile's whole watchlist from `/api/v2/watchlist`.
-    func watchlist() async throws -> CatalogResponse {
-        try await personalList(.watchlist)
-    }
-
-    private func personalList(_ kind: APIv2PersonalListKind) async throws -> CatalogResponse {
+    /// The acting profile's whole favorites, watchlist or Not interested
+    /// list, read page by page. The screens filter it locally by media type.
+    func personalList(_ kind: APIv2PersonalListKind) async throws -> CatalogResponse {
         let auth = try await detailReadAuth()
         let list = try await apiV2Client.personalListItems(
             kind: kind, artwork: await artworkQuery(.lists), auth: auth
@@ -632,16 +664,6 @@ actor PrairieAPI {
         } catch let error as APIv2Error where error.indicatesMissingEndpoint {
             return nil
         }
-    }
-
-    /// Every display card in a personal collection, read as catalog pages.
-    func collectionItems(collectionId: String) async throws -> CatalogResponse {
-        let auth = try await detailReadAuth()
-        let cards = try await apiV2Client.personalCollectionCards(
-            id: collectionId, artwork: await artworkQuery(.cards), auth: auth
-        )
-        try await requireCurrentOwner(auth)
-        return cards
     }
 
     /// `non_retryable`: dispatched once. A lost answer may still have created
@@ -709,6 +731,16 @@ actor PrairieAPI {
     }
 
     // --- Profile Sections Layout ---
+
+    /// The page's rows with their configs, without the profile's saved overrides.
+    func profileSectionSettings(
+        scope: ProfileSectionsScope,
+        auth: CapturedOrdinaryRequestAuth
+    ) async throws -> [APIv2ProfileSectionSetting] {
+        let rows = try await apiV2Client.profileSectionSettings(scope: scope, auth: auth)
+        try await requireCurrentOwner(auth)
+        return rows
+    }
 
     func profileLayout(scope: ProfileSectionsScope = .home) async throws -> APIv2ProfileLayoutRead {
         let auth = try await detailReadAuth()

@@ -25,7 +25,7 @@ REPOSITORY = "Prairie-Server/prairie-apple"
 CALLERS = (".github/workflows/release.yml", ".github/workflows/sideload-ipa.yml")
 RESOLVED = "iosApp/Prairie.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 PINS = "scripts/ci/swift-libass-sources.json"
-EXPECTED_PACKAGES = {"aetherengine", "ffmpegbuild", "libdovi", "nuke", "smbclient", "swift-libass"}
+EXPECTED_PACKAGES = {"aetherengine", "ffmpegbuild", "libdovi", "nuke", "prairie-direct", "smbclient", "swift-libass"}
 EXPECTED_LIBRARIES = {"fontconfig", "freetype", "fribidi", "harfbuzz", "libass", "libpng"}
 INPUTS = (RESOLVED, PINS, "scripts/ci/package-release-source.py",
           "scripts/ci/REBUILD-SOURCE.md", "scripts/ci/release-source-proof.py",

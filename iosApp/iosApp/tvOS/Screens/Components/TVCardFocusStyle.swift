@@ -34,8 +34,11 @@ private struct TVCardFocusButtonStyleBody: View {
     let unfocusedShadowRadius: CGFloat
     let unfocusedShadowY: CGFloat
 
-    @Environment(\.isFocused) private var isFocused
+    @Environment(\.isFocused) private var hasFocus
+    @Environment(\.isTVMenuOpen) private var isMenuOpen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isFocused: Bool { hasFocus || isMenuOpen }
 
     var body: some View {
         configuration.label
@@ -86,19 +89,35 @@ private struct TVCardOutlineButtonStyleBody: View {
     let configuration: ButtonStyleConfiguration
     let cornerRadius: CGFloat
 
-    @Environment(\.isFocused) private var isFocused
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isFocused) private var hasFocus
+    @Environment(\.isTVMenuOpen) private var isMenuOpen
 
     var body: some View {
         configuration.label
-            .tvFocusRing(isFocused: isFocused, cornerRadius: cornerRadius)
-            .tvCardLift(isFocused: isFocused, isPressed: configuration.isPressed)
+            .modifier(TVCardOutlineModifier(
+                isFocused: hasFocus || isMenuOpen, isPressed: configuration.isPressed, cornerRadius: cornerRadius
+            ))
             .focusEffectDisabled()
+    }
+}
+
+/// What `TVCardOutlineButtonStyle` draws, for cards that aren't buttons.
+struct TVCardOutlineModifier: ViewModifier {
+    let isFocused: Bool
+    let isPressed: Bool
+    var cornerRadius: CGFloat = PrairieTheme.cornerRadius
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .tvFocusRing(isFocused: isFocused, cornerRadius: cornerRadius)
+            .tvCardLift(isFocused: isFocused, isPressed: isPressed, cornerRadius: cornerRadius)
             .animation(
                 reduceMotion ? nil : .easeOut(duration: PrairieTheme.fastDuration),
                 value: isFocused
             )
-            .animation(.easeOut(duration: PrairieTheme.fastDuration), value: configuration.isPressed)
+            .animation(.easeOut(duration: PrairieTheme.fastDuration), value: isPressed)
     }
 }
 
@@ -119,12 +138,16 @@ private struct TVCardCaptionFocusModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content
-            .shadow(color: .white.opacity(isFocused ? 0.22 : 0), radius: 8)
-            .shadow(color: .white.opacity(isFocused ? 0.12 : 0), radius: 3)
-            .animation(.easeOut(duration: PrairieTheme.fastDuration), value: isFocused)
-            .offset(y: isFocused && !reduceMotion ? drop : 0)
-            .animation(.easeOut(duration: PrairieTheme.fastDuration), value: isFocused)
+        if AppleDecodeCapabilities.isAppleTVHD {
+            content
+        } else {
+            content
+                .shadow(color: .white.opacity(isFocused ? 0.22 : 0), radius: 8)
+                .shadow(color: .white.opacity(isFocused ? 0.12 : 0), radius: 3)
+                .animation(.easeOut(duration: PrairieTheme.fastDuration), value: isFocused)
+                .offset(y: isFocused && !reduceMotion ? drop : 0)
+                .animation(.easeOut(duration: PrairieTheme.fastDuration), value: isFocused)
+        }
     }
 }
 
@@ -134,17 +157,32 @@ private struct TVCardCaptionFocusModifier: ViewModifier {
 private struct TVCardLiftModifier: ViewModifier {
     let isFocused: Bool
     let isPressed: Bool
+    let cornerRadius: CGFloat?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content
-            .scaleEffect(scale)
-            .shadow(
-                color: .black.opacity(isFocused ? 0.45 : 0),
-                radius: isFocused ? 18 : 0,
-                y: isFocused ? 8 : 0
-            )
+        if AppleDecodeCapabilities.isAppleTVHD {
+            // Keep the focused border and bright title, without animating
+            // two large textures and their shadows on every remote press.
+            content.scaleEffect(isPressed && !reduceMotion ? 0.97 : 1)
+        } else if let cornerRadius {
+            content
+                .background {
+                    TVCardShadow(style: .lift, cornerRadius: cornerRadius)
+                        .opacity(isFocused ? 1 : 0)
+                }
+                .scaleEffect(scale)
+        } else {
+            let shadow = TVCardShadow.Style.lift
+            content
+                .scaleEffect(scale)
+                .shadow(
+                    color: .black.opacity(isFocused ? shadow.opacity : 0),
+                    radius: isFocused ? shadow.radius : 0,
+                    y: isFocused ? shadow.y : 0
+                )
+        }
     }
 
     private var scale: CGFloat {
@@ -155,8 +193,10 @@ private struct TVCardLiftModifier: ViewModifier {
 }
 
 extension View {
-    func tvCardLift(isFocused: Bool, isPressed: Bool = false) -> some View {
-        modifier(TVCardLiftModifier(isFocused: isFocused, isPressed: isPressed))
+    /// Pass the `cornerRadius` of a solid, rounded card so its shadow can be
+    /// a `TVCardShadow`. Otherwise it's traced from what the card draws.
+    func tvCardLift(isFocused: Bool, isPressed: Bool = false, cornerRadius: CGFloat? = nil) -> some View {
+        modifier(TVCardLiftModifier(isFocused: isFocused, isPressed: isPressed, cornerRadius: cornerRadius))
     }
 
     func tvFocusRing(

@@ -12,8 +12,8 @@ final class LiveTVChannelListViewModel {
     }
 
     private(set) var loadState: LoadState = .idle
-    private(set) var channels: [LiveTVChannel] = []
-    private(set) var programs: [LiveTVProgram] = []
+    private(set) var channels: [PrairieLiveTVChannel] = []
+    private(set) var programs: [PrairieLiveTVProgram] = []
     private(set) var nowNextByChannel: [String: LiveTVNowNext] = [:]
     private(set) var recordings: [LiveTVRecording] = []
     private(set) var recordingMessage: String?
@@ -28,7 +28,7 @@ final class LiveTVChannelListViewModel {
     }
 
     /// Test/preview seam for empty and loading smoke coverage.
-    static func preview(state: LoadState, channels: [LiveTVChannel] = []) -> LiveTVChannelListViewModel {
+    static func preview(state: LoadState, channels: [PrairieLiveTVChannel] = []) -> LiveTVChannelListViewModel {
         let vm = LiveTVChannelListViewModel(api: .shared)
         vm.loadState = state
         vm.channels = channels
@@ -59,22 +59,22 @@ final class LiveTVChannelListViewModel {
         }
     }
 
-    func programs(for channelId: String, at date: Date = Date()) -> [LiveTVProgram] {
+    func programs(for channelId: String, at date: Date = Date()) -> [PrairieLiveTVProgram] {
         Self.activeOrUpcomingPrograms(programs, channelId: channelId, at: date)
     }
 
     /// Guide rows omit programmes that have already ended (`stop <= date`).
     nonisolated static func activeOrUpcomingPrograms(
-        _ programs: [LiveTVProgram],
+        _ programs: [PrairieLiveTVProgram],
         channelId: String,
         at date: Date
-    ) -> [LiveTVProgram] {
+    ) -> [PrairieLiveTVProgram] {
         programs
             .filter { $0.channelId == channelId && $0.stop > date }
             .sorted { $0.start < $1.start }
     }
 
-    func channel(for id: String) -> LiveTVChannel? {
+    func channel(for id: String) -> PrairieLiveTVChannel? {
         channels.first { $0.id == id }
     }
 
@@ -130,10 +130,10 @@ final class LiveTVChannelListViewModel {
     /// Pure helper: for each channel, pick the program spanning `at` and the
     /// soonest program that starts after it.
     nonisolated static func nowNextMap(
-        programs: [LiveTVProgram],
+        programs: [PrairieLiveTVProgram],
         at date: Date
     ) -> [String: LiveTVNowNext] {
-        var byChannel: [String: [LiveTVProgram]] = [:]
+        var byChannel: [String: [PrairieLiveTVProgram]] = [:]
         for program in programs {
             byChannel[program.channelId, default: []].append(program)
         }
@@ -141,7 +141,7 @@ final class LiveTVChannelListViewModel {
         for (channelId, list) in byChannel {
             let sorted = list.sorted { $0.start < $1.start }
             let now = sorted.first { $0.start <= date && date < $0.stop }
-            let next: LiveTVProgram?
+            let next: PrairieLiveTVProgram?
             if let now {
                 next = sorted.first { $0.start >= now.stop }
             } else {
@@ -152,7 +152,7 @@ final class LiveTVChannelListViewModel {
         return result
     }
 
-    func startSession(for channel: LiveTVChannel) async throws -> LiveTVSessionStartResponse {
+    func startSession(for channel: PrairieLiveTVChannel) async throws -> LiveTVSessionStartResponse {
         try await api.startLiveTVSession(channelId: channel.id)
     }
 
@@ -161,7 +161,7 @@ final class LiveTVChannelListViewModel {
         try? await api.releaseLiveTVSession(sessionId: sessionId)
     }
 
-    func scheduleRecording(program: LiveTVProgram) async {
+    func scheduleRecording(program: PrairieLiveTVProgram) async {
         let programId = program.id.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !programId.isEmpty else {
             recordingMessage = "Program not found"

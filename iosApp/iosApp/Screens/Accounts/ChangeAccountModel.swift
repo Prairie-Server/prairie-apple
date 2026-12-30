@@ -96,10 +96,9 @@ final class ChangeAccountModel {
     /// switch still in progress, or it draws the half-switched list.
     static let shared = ChangeAccountModel()
 
-    private let directory: AccountDirectory
+    private let directory = AccountDirectory.shared
 
-    init(directory: AccountDirectory? = nil) {
-        self.directory = directory ?? .shared
+    init() {
         reload(refreshingDirectory: false)
     }
 
@@ -141,13 +140,13 @@ final class ChangeAccountModel {
             do {
                 // The picker has replaced this screen once this returns.
                 try await router.openAccount(row.id, onServer: row.serverId)
-                openingAccountId = nil
             } catch {
-                openingAccountId = nil
-                guard !(error is CancellationError) else { return }
-                router.accountActionError = error.localizedDescription
-                reload()
+                if !(error is CancellationError) { router.accountActionError = error.localizedDescription }
             }
+            openingAccountId = nil
+            // Changes during the switch were held back, such as the server
+            // refusing an account's login.
+            reload()
         }
     }
 

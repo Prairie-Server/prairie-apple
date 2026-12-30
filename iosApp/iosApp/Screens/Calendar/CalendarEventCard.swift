@@ -4,7 +4,7 @@ func calendarEventAccessibilityLabel(_ event: CalendarEvent, locale: Locale) -> 
     var components = [event.title]
     components.append(contentsOf: [
         event.episodeSubtitle(locale: locale),
-        event.episodeTitle,
+        event.displayEpisodeTitle,
     ].compactMap { value in
         guard let value, !value.isEmpty else { return nil }
         return value
@@ -172,8 +172,6 @@ private struct CalendarBadgePill: View {
 
 // MARK: - Caption
 
-/// Title + context line under the poster. Reserves two title lines so
-/// cards in a shelf stay top-aligned regardless of wrapping.
 private struct CalendarCardCaption: View {
     let event: CalendarEvent
     let cardWidth: CGFloat
@@ -185,7 +183,7 @@ private struct CalendarCardCaption: View {
             Text(event.title)
                 .font(.prairieCardTitle)
                 .foregroundColor(isFocused ? .prairieOnSurface : .prairieOnSurface.opacity(0.85))
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(2)
 
             if let subtitle {
                 Text(subtitle)
@@ -204,7 +202,7 @@ private struct CalendarCardCaption: View {
         if let episodeSubtitle = event.episodeSubtitle(locale: locale) {
             parts.append(episodeSubtitle)
         }
-        if event.type == "episode", let episodeTitle = event.episodeTitle, !episodeTitle.isEmpty {
+        if let episodeTitle = event.displayEpisodeTitle, !episodeTitle.isEmpty {
             parts.append(episodeTitle)
         }
         if event.type == "movie" {

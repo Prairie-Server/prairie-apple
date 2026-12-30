@@ -28,13 +28,12 @@ extension View {
     /// these items natively across horizontal and vertical edge bars.
     func prairieRootToolbar(
         showsSearch: Bool = true,
-        isEnabled: Bool = true,
-        minimizesNavigationBar: Bool = true
+        isEnabled: Bool = true
     ) -> some View {
         modifier(PrairieRootToolbarModifier(
             showsSearch: showsSearch,
             isEnabled: isEnabled,
-            minimizesNavigationBar: minimizesNavigationBar,
+            minimizesNavigationBar: true,
             hasLeadingAction: false,
             leadingAction: EmptyView()
         ))
@@ -44,17 +43,14 @@ extension View {
     /// leading control grouped into the primary action pill (ahead of Search
     /// and Remote), keeping vertical edge bars compact and evenly spaced.
     func prairieRootToolbar<LeadingAction: View>(
-        showsSearch: Bool = true,
-        isEnabled: Bool = true,
         minimizesNavigationBar: Bool = true,
-        showsLeadingAction: Bool = true,
         @ViewBuilder leadingAction: () -> LeadingAction
     ) -> some View {
         modifier(PrairieRootToolbarModifier(
-            showsSearch: showsSearch,
-            isEnabled: isEnabled,
+            showsSearch: true,
+            isEnabled: true,
             minimizesNavigationBar: minimizesNavigationBar,
-            hasLeadingAction: showsLeadingAction,
+            hasLeadingAction: true,
             leadingAction: leadingAction()
         ))
     }
@@ -267,6 +263,7 @@ private struct PrairieRootToolbarModifier<LeadingAction: View>: ViewModifier {
                             } label: {
                                 Label(.topBarSearch, systemImage: "magnifyingglass")
                             }
+                            .accessibilityIdentifier("toolbar.search")
                         }
                         .prairieVisibilityPriority(.standard)
                     }
@@ -283,10 +280,8 @@ private struct PrairieRootToolbarModifier<LeadingAction: View>: ViewModifier {
                     ToolbarItem(placement: .topBarTrailing) {
                         ProfileAvatarMenu(
                             profile: profileStore.profile,
-                            usesToolbarLabel: true,
                             onOpenSettings: { router.navigate(to: .settings) },
                             onOpenRequests: { open(.requests, route: .requestsHub) },
-                            onSwitchProfile: { router.switchProfile() },
                             onSignOut: { router.signOutAndReset() }
                         )
                     }
@@ -308,55 +303,96 @@ private struct PrairieRootToolbarModifier<LeadingAction: View>: ViewModifier {
     }
 
     private func open(_ tab: AppTab, route: Route) {
-        if UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular && tabBarPlacement != .topBar {
-            router.popToRoot(for: .app(tab))
-            router.activeDestinationID = .app(tab)
-        } else {
-            router.navigate(to: route)
-        }
+        router.openRootPage(tab, route: route, sizeClass: horizontalSizeClass, tabBarPlacement: tabBarPlacement)
     }
 
-    @ViewBuilder
     private var remoteToolbarControl: some View {
-        if prairieControl.remotePlaybackEngaged {
-            Menu {
-                PrairieControlEngagedMenuItems(
-                    controller: prairieControl,
-                    onShowRemote: { prairieControl.showRemoteControl() },
-                    onChooseTarget: { isShowingControlPicker = true }
-                )
-            } label: {
-                Label(.castPickerRemoteControl, systemImage: "appletvremote.gen4.fill")
-            }
-            .prairieControlEngagedAccessibility(prairieControl)
-        } else {
-            Button {
-                isShowingControlPicker = true
-            } label: {
-                Label(.castPickerRemoteControl, systemImage: "appletvremote.gen4")
-            }
+        Button {
+            isShowingControlPicker = true
+        } label: {
+            Label(.castPickerRemoteControl,
+                  systemImage: prairieControl.remotePlaybackEngaged ? "appletvremote.gen4.fill" : "appletvremote.gen4")
         }
+        .prairieControlAccessibility(prairieControl)
     }
 }
 #endif
 
-/// Profile menu opening the account actions (Requests, Watch Party, Settings,
-/// Switch/Add Profile, Change Account, Sign Out). Uses native SwiftUI `Menu`
-/// on every platform so iOS/iPadOS/Duo vertical toolbars and native overflow
-/// menus handle grouping, compression, and presentation consistently.
+#if os(iOS)
+private extension AppRouter {
+    /// Selects the page's sidebar row on an iPad that shows one, and pushes
+    /// the page everywhere else.
+    func openRootPage(
+        _ tab: AppTab, route: Route,
+        sizeClass: UserInterfaceSizeClass?, tabBarPlacement: TabBarPlacement?
+    ) {
+        if UIDevice.current.userInterfaceIdiom == .pad && sizeClass == .regular && tabBarPlacement != .topBar {
+            popToRoot(for: .app(tab))
+            activeDestinationID = .app(tab)
+        } else {
+            navigate(to: route)
+        }
+    }
+}
+
+/// The toolbar's Profile menu for a root page that hides the navigation bar
+/// and draws its own header.
+struct HeaderProfileMenu: View {
+    @Environment(AppRouter.self) private var router
+    @Environment(\.tabBarPlacement) private var tabBarPlacement
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    private let profileStore = CurrentProfileStore.shared
+
+    var body: some View {
+        ProfileAvatarMenu(
+            profile: profileStore.profile,
+            onOpenSettings: { router.navigate(to: .settings) },
+            onOpenRequests: {
+                router.openRootPage(
+                    .requests, route: .requestsHub,
+                    sizeClass: horizontalSizeClass, tabBarPlacement: tabBarPlacement
+                )
+            },
+            onSignOut: { router.signOutAndReset() }
+        )
+        .labelStyle(.iconOnly)
+        .buttonStyle(CircleStyle())
+        .prairieGlass(in: Circle())
+        .task { await profileStore.refresh() }
+    }
+
+    /// The whole circle takes the tap, not only the picture in it.
+    private struct CircleStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .opacity(configuration.isPressed ? 0.6 : 1)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var hasCalendarTab = true
+}
+#endif
+
+/// The iOS toolbar popover and Mac sidebar menu share the same actions.
 struct ProfileAvatarMenu: View {
+    #if os(iOS)
+    @Environment(\.hasCalendarTab) private var hasCalendarTab
+    #endif
     @Environment(AppRouter.self) private var router
     let profile: UserProfile?
-    /// Shows the profile name beside the avatar as a full-width row, for the
-    /// Mac sidebar.
-    var showsName = false
-    /// Uses a standard `Label` suitable for native iOS `ToolbarItem`s and
-    /// vertical-bar overflow menus.
-    var usesToolbarLabel = false
+    #if os(iOS)
+    @State private var isPresented = false
+    /// The header was tapped. iOS drops a sheet presented while this menu is
+    /// still closing, so the switcher opens once the menu is gone.
+    @State private var opensSwitcherOnClose = false
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 40
+    #endif
     let onOpenSettings: () -> Void
     let onOpenRequests: () -> Void
-    var onOpenWatchParty: (() -> Void)? = nil
-    let onSwitchProfile: () -> Void
     let onSignOut: () -> Void
     private let directory = AccountDirectory.shared
 
@@ -370,63 +406,80 @@ struct ProfileAvatarMenu: View {
         WatchPartyEntry.showsMenuEntry
     }
 
+    /// Whether the menu has a group above the account's own actions.
+    private var showsFeatures: Bool {
+        #if os(iOS)
+        return !hasCalendarTab || requestsEnabled || showsWatchParty
+        #else
+        return requestsEnabled || showsWatchParty || LiveTVFeatureStore.shared.isEnabled
+        #endif
+    }
+
+    private func menuButton(
+        _ title: LocalizedStringResource, systemImage: String,
+        role: ButtonRole? = nil, action: @escaping () -> Void
+    ) -> some View {
+        Button(role: role) {
+            #if os(iOS)
+            isPresented = false
+            #endif
+            action()
+        } label: {
+            #if os(iOS)
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .frame(width: iconWidth)
+                    .accessibilityHidden(true)
+                Text(title)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+            #else
+            Label(title, systemImage: systemImage)
+            #endif
+        }
+        .accessibilityIdentifier(title.key)
+    }
+
     @ViewBuilder
     private var featureActions: some View {
+        #if os(iOS)
+        // Live always has its own tab here.
+        if !hasCalendarTab {
+            menuButton(.topBarCalendar, systemImage: "calendar") { router.navigate(to: .calendar) }
+        }
+        #else
+        if LiveTVFeatureStore.shared.isEnabled {
+            menuButton(.tvTitle, systemImage: "tv") { router.navigate(to: .liveTV) }
+        }
+        #endif
         if requestsEnabled {
-            Button {
-                onOpenRequests()
-            } label: {
-                Label(.menuRequests, systemImage: "sparkles")
-            }
+            menuButton(.menuRequests, systemImage: "sparkles", action: onOpenRequests)
         }
         if showsWatchParty {
-            Button(
-                WatchPartySession.shared.isEngaged
-                    ? LocalizedStringResource.watchPartyMenuReturn
-                    : .watchPartyMenuOpen,
+            menuButton(
+                WatchPartySession.shared.isEngaged ? .watchPartyMenuReturn : .watchPartyMenuOpen,
                 systemImage: "person.3"
             ) {
-                if let onOpenWatchParty {
-                    onOpenWatchParty()
-                } else {
-                    router.navigate(to: .watchParty)
-                }
+                router.navigate(to: .watchParty)
             }
         }
     }
 
     @ViewBuilder
     private var accountActions: some View {
-        Button {
-            onOpenSettings()
-        } label: {
-            Label(.menuSettings, systemImage: "gearshape")
+        menuButton(.menuSettings, systemImage: "gearshape", action: onOpenSettings)
+        #if os(macOS)
+        // A system menu's header can't be pressed, so the switcher has a row.
+        menuButton(.menuSwitchProfileOrAccount, systemImage: "person.2") {
+            router.isProfileSwitcherPresented = true
         }
-        if let profileRow {
-            Button {
-                choose(profileRow)
-            } label: {
-                Label(profileRow.title, systemImage: profileRow.systemImage)
-            }
-        }
-        Button {
-            router.showChangeAccount()
-        } label: {
-            Label(.menuChangeAccount, systemImage: "person.crop.circle.badge.checkmark")
-        }
+        #endif
     }
 
-    /// Switch Profile, Add Profile, or no row, by the open account's profile
-    /// count and limit.
-    private var profileRow: ProfileMenuRow? {
-        ProfileMenuRow.row(for: directory.openAccount)
-    }
-
-    private func choose(_ row: ProfileMenuRow) {
-        switch row {
-        case .switchProfile: onSwitchProfile()
-        case .addProfile: router.beginAddProfile()
-        }
+    private var signOut: some View {
+        menuButton(.menuSignOut, systemImage: "rectangle.portrait.and.arrow.forward",
+                   role: .destructive, action: onSignOut)
     }
 
     private var avatarSize: CGFloat {
@@ -435,10 +488,6 @@ struct ProfileAvatarMenu: View {
         #else
         30
         #endif
-    }
-
-    private var avatarFill: Color {
-        showsName ? .prairieIconTile : .prairieSurfaceVariant
     }
 
     /// The active server's name, plus the username when the server has more
@@ -454,75 +503,110 @@ struct ProfileAvatarMenu: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Who is signed in and where, for the menu's header: "profile · server",
-    /// plus the username when the server has more than one saved account.
-    private var menuTitle: String? {
-        let profileName = profile?.name ?? AppLanguage.string(.topBarProfileFallback)
-        let parts = [profileName, serverLine].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    private var profileName: String {
+        profile?.name ?? AppLanguage.string(.topBarProfileFallback)
     }
 
-    @ViewBuilder
-    private func titledSection<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        if let menuTitle {
-            Section(menuTitle, content: content)
-        } else {
-            Section(content: content)
+    #if os(iOS)
+    var body: some View {
+        Button { isPresented = true } label: {
+            Label {
+                Text(.menuProfileMenuLabel)
+            } icon: {
+                ToolbarProfileAvatarIcon(profile: profile, size: avatarSize, backgroundColor: .prairieSurfaceVariant)
+            }
+        }
+        .accessibilityValue(profileName)
+        .accessibilityIdentifier("toolbar.profile")
+        .popover(isPresented: $isPresented) {
+            ViewThatFits(in: .vertical) {
+                menuContent.fixedSize(horizontal: false, vertical: true)
+                ScrollView { menuContent }
+            }
+            .frame(idealWidth: 300, maxWidth: 340)
+            .presentationCompactAdaptation(.popover)
+            .onDisappear {
+                guard opensSwitcherOnClose else { return }
+                opensSwitcherOnClose = false
+                // The session can end while the menu closes.
+                guard router.authState == .authenticated else { return }
+                router.isProfileSwitcherPresented = true
+            }
         }
     }
 
+    /// Who is watching, and the way to change it.
+    private var switcherButton: some View {
+        Button {
+            opensSwitcherOnClose = true
+            // The menu's closing animation takes over a second to settle, long
+            // after it looks closed, and the switcher would wait for all of it.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { isPresented = false }
+        } label: {
+            HStack(spacing: 12) {
+                ProfileAvatarView(
+                    avatar: profile?.avatarEmoji, imageUrl: profile?.avatarImageUrl,
+                    name: profileName, size: iconWidth
+                )
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(profileName).font(.headline)
+                    if let serverLine, !serverLine.isEmpty {
+                        Text(serverLine).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(2)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Text(.menuSwitchProfileOrAccount))
+    }
+
+    private var menuContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            switcherButton
+            Divider().padding(.vertical, 4)
+            if showsFeatures {
+                featureActions
+                Divider().padding(.vertical, 4)
+            }
+            accountActions
+            Divider().padding(.vertical, 4)
+            signOut.foregroundStyle(.red)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+    #else
     var body: some View {
-        // Same order as Android's phone menu: Requests and Watch Party, then
-        // the account actions, then Sign Out on its own. The header titles
-        // whichever group comes first.
+        let title = [profileName, serverLine].compactMap { $0 }.joined(separator: " · ")
         Menu {
-            if requestsEnabled || showsWatchParty {
-                titledSection { featureActions }
+            if showsFeatures {
+                Section(title) { featureActions }
                 Section { accountActions }
             } else {
-                titledSection { accountActions }
+                Section(title) { accountActions }
             }
-            Section {
-                Button(role: .destructive) {
-                    onSignOut()
-                } label: {
-                    Label(.menuSignOut, systemImage: "rectangle.portrait.and.arrow.forward")
-                }
-            }
+            Section { signOut }
         } label: {
-            if usesToolbarLabel {
-                toolbarLabel
-            } else {
-                avatarLabel
-            }
+            avatarLabel
         }
-        #if os(macOS)
-        // The borderless style flattens a Mac menu label to bare text; the
-        // plain button style keeps the avatar-and-name row.
         .menuStyle(.button)
         .buttonStyle(.plain)
-        #elseif !os(iOS)
-        .menuStyle(.borderlessButton)
-        #endif
         .accessibilityLabel(.menuProfileMenuLabel)
-        .accessibilityValue(usesToolbarLabel ? (profile?.name ?? "") : "")
     }
 
-    /// A `Label` so vertical-bar overflow menus still get a title, with the
-    /// profile picture as its icon.
-    @ViewBuilder
-    private var toolbarLabel: some View {
-        #if os(iOS)
-        Label {
-            Text(.menuProfileMenuLabel)
-        } icon: {
-            ToolbarProfileAvatarIcon(profile: profile, size: avatarSize, backgroundColor: avatarFill)
-        }
-        #else
-        Label(.menuProfileMenuLabel, systemImage: "person.crop.circle")
-        #endif
-    }
-
+    /// The avatar and name as a full-width row in the Mac sidebar.
     private var avatarLabel: some View {
         HStack(spacing: PrairieTheme.smallPadding) {
             ProfileAvatarView(
@@ -530,22 +614,18 @@ struct ProfileAvatarMenu: View {
                 imageUrl: profile?.avatarImageUrl,
                 name: profile?.name ?? "",
                 size: avatarSize,
-                backgroundColor: avatarFill
+                backgroundColor: .prairieIconTile
             )
-            .frame(
-                width: showsName ? nil : PrairieTheme.topBarIconHitSize,
-                height: PrairieTheme.topBarIconHitSize
-            )
-            if showsName {
-                Text(profile?.name ?? "")
-                    .font(.prairieHeadline)
-                    .foregroundStyle(Color.prairieOnSurface)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
+            .frame(height: PrairieTheme.topBarIconHitSize)
+            Text(profile?.name ?? "")
+                .font(.prairieHeadline)
+                .foregroundStyle(Color.prairieOnSurface)
+                .lineLimit(1)
+            Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
     }
+    #endif
 }
 
 #if os(iOS)

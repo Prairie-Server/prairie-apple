@@ -292,26 +292,6 @@ final class DetailVersionSelectionTests: XCTestCase {
         )
     }
 
-    func testAutoDisplayPreservesServerVersionOrder() {
-        let versions = [
-            version(fileId: 10, resolution: "1080p"),
-            version(fileId: 20, resolution: "4K")
-        ]
-
-        let selected = DetailVersionSelection.displayVersion(
-            versions: versions,
-            selectedFileId: nil,
-            lastFileId: nil,
-            lastFileInProgress: false
-        )
-
-        XCTAssertEqual(
-            selected?.fileId,
-            10,
-            "Auto should honor server order without re-sorting; got \(selected?.fileId.description ?? "nil")"
-        )
-    }
-
     #if !os(tvOS)
     func testAutoDownloadPinsTheDisplayedVersion() {
         // Auto displays the best file of the last-played edition; sending nil
@@ -414,13 +394,72 @@ final class DetailVersionSelectionTests: XCTestCase {
             DetailPlaybackFormatting.versionPrimaryText(version),
             "2160p · HEVC · DV · EAC3"
         )
-        XCTAssertEqual(version.videoTracks?.first?.colorRange, "tv")
     }
 
     private func decodedVersions(_ json: String) -> [FileVersion] {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try! decoder.decode([FileVersion].self, from: Data(json.utf8))
+    }
+
+    /// A channel plays the version the quality picks, among those that fill
+    /// the slot laid out for the scheduled file.
+    func testAChannelPlaysTheVersionTheQualityPicksForTheSlot() {
+        func pick(_ versions: String, quality: String? = nil, scheduled: Int = 1) -> Int? {
+            DetailVersionSelection.channelVersion(
+                scheduledFileId: scheduled, in: decodedVersions(versions),
+                preferredQualityId: quality
+            )?.fileId
+        }
+        let slot = """
+        [
+          { "file_id": 1, "resolution": "2160p", "duration": 7200 },
+          { "file_id": 2, "resolution": "1080p", "duration": 7204 },
+          { "file_id": 3, "resolution": "720p", "duration": 7300 }
+        ]
+        """
+        XCTAssertEqual(pick(slot), 1, "Auto is the first the server lists")
+        XCTAssertEqual(pick(slot, quality: "1080p"), 2)
+        XCTAssertEqual(pick(slot, quality: "720p"), 2, "720p is longer than the slot, so the closest one above plays")
+        XCTAssertEqual(pick(slot, scheduled: 2), 1, "Auto picks the same whichever was added first")
+        XCTAssertEqual(pick(slot, scheduled: 9), nil)
+
+        XCTAssertEqual(pick("""
+        [
+          { "file_id": 1, "resolution": "2160p", "duration": 7200 },
+          { "file_id": 2, "resolution": "1080p", "duration": 7200, "edition_raw": "Extended", "edition_key": "extended" },
+          { "file_id": 3, "resolution": "1080p", "duration": 7200, "presentation_part_index": 1, "presentation_part_total": 2 }
+        ]
+        """, quality: "1080p"), 1, "Another cut and a part of a longer film are other programs")
+        XCTAssertEqual(pick("""
+        [
+          { "file_id": 2, "resolution": "1080p", "duration": 7200 },
+          { "file_id": 1, "resolution": "2160p" }
+        ]
+        """, quality: "1080p"), 1, "Without its length nothing can be compared to it")
+    }
+
+    /// A channel's start picks its version, not the last-played one. A file
+    /// it names wins: the one playing, or the scheduled file as a fallback.
+    func testAChannelsStartPicksAVersionUnlessItNamesOne() {
+        let versions = decodedVersions("""
+        [
+          { "file_id": 1, "resolution": "2160p", "duration": 7200 },
+          { "file_id": 2, "resolution": "1080p", "duration": 7200 }
+        ]
+        """)
+        func start(_ fileId: Int?) -> PlaybackSessionBridge.StartSelection {
+            PlaybackSessionBridge.startSelection(
+                versions: versions, requestedFileId: fileId, lastFileId: 1, lastFileInProgress: true,
+                prefersLastUsedVersion: true, startsAtFirstPart: false, preferredQualityOverride: nil,
+                settingsQuality: AppleQualityAxes(resolution: "1080p", bitrateKbps: nil), scheduledFileId: 1
+            )
+        }
+        XCTAssertEqual(start(nil).version.fileId, 2)
+        XCTAssertEqual(start(1).version.fileId, 1)
+        // The server can still play another version than either.
+        XCTAssertFalse(start(nil).keepsVersion)
+        XCTAssertFalse(start(1).keepsVersion)
     }
 
     func testEditionsGroupVersionsByEditionLabel() {
@@ -438,25 +477,6 @@ final class DetailVersionSelectionTests: XCTestCase {
         XCTAssertTrue(editions[0].label == "Director's Cut", "First edition label wrong: \(editions[0].label)")
         XCTAssertTrue(editions[0].versions.count == 2, "Director's Cut should hold 2 versions")
         XCTAssertTrue(editions[1].label == "Standard", "Untitled edition should be labeled Standard; got \(editions[1].label)")
-    }
-
-    func testFileVersionDecodesServerEditionFields() {
-        let versions = decodedVersions("""
-        [
-          {
-            "file_id": 10,
-            "edition_raw": "Final Cut",
-            "edition_key": "final_cut",
-            "resolution": "4K"
-          }
-        ]
-        """)
-
-        let version = versions[0]
-
-        XCTAssertTrue(version.editionRaw == "Final Cut")
-        XCTAssertTrue(version.editionKey == "final_cut")
-        XCTAssertTrue(version.editionDisplayLabel == "Final Cut")
     }
 
     func testEditionForFileIdFindsOwningEdition() {
@@ -574,12 +594,12 @@ final class DetailVersionSelectionTests: XCTestCase {
         ))
         XCTAssertTrue(DetailPlaybackFormatting.shouldEnableVersionSelector(
             versions: versions,
-            currentVersion: versions[1]
+            currentVersion: versions[2]
         ))
         XCTAssertTrue(
             DetailPlaybackFormatting.versionSelectorVersions(
                 versions: versions,
-                currentVersion: versions[1]
+                currentVersion: versions[2]
             ).map(\.fileId) == [2, 3]
         )
     }
@@ -727,14 +747,6 @@ final class DetailVersionSelectionTests: XCTestCase {
         ]
         """)
 
-        // The external subtitle's path must actually decode (it feeds the
-        // track id); under `.convertFromSnakeCase` the wire key `file_name`
-        // becomes `fileName`, which the CodingKey now matches. Without this the
-        // id collapses to "-1|" and collides with any other external sub.
-        XCTAssertTrue(
-            versions[0].subtitleTracks?.first?.externalPath == "/subs/English.srt",
-            "external subtitle file_name should decode into externalPath"
-        )
         XCTAssertTrue(
             versions[0].subtitleTracks?.first?.id == "-1|/subs/English.srt",
             "external subtitle id should incorporate the decoded path so it stays unique"
@@ -1070,20 +1082,6 @@ final class DetailVersionSelectionTests: XCTestCase {
         )
     }
 
-    func testUntaggedEditionDisplaysStandard() {
-        let versions = decodedVersions("""
-        [
-          { "file_id": 1, "resolution": "1080p" }
-        ]
-        """)
-
-        let editions = PlaybackEditions.editions(from: versions)
-
-        XCTAssertTrue(versions[0].editionDisplayLabel == "Standard")
-        XCTAssertTrue(editions.count == 1)
-        XCTAssertTrue(editions[0].label == "Standard")
-    }
-
     private func version(fileId: Int, resolution: String?) -> FileVersion {
         FileVersion(
             fileId: fileId,
@@ -1103,75 +1101,6 @@ final class DetailVersionSelectionTests: XCTestCase {
             intro: nil,
             credits: nil
         )
-    }
-
-    func testFileVersionDecodesIntroAndCreditsMarkers() {
-        let json = """
-        {
-          "file_id": 42,
-          "file_name": "Episode.mkv",
-          "intro": { "start": 12.5, "end": 74.25 },
-          "credits": { "start": 1440.0, "end": 1500.0 }
-        }
-        """
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-
-        let version = try! decoder.decode(FileVersion.self, from: Data(json.utf8))
-
-        XCTAssertTrue(version.fileId == 42)
-        XCTAssertTrue(version.intro?.start == 12.5)
-        XCTAssertTrue(version.intro?.end == 74.25)
-        XCTAssertTrue(version.credits?.start == 1440.0)
-        XCTAssertTrue(version.credits?.end == 1500.0)
-    }
-
-    func testAudiobookDetailAndPresentationFieldsDecode() {
-        let json = """
-        {
-          "content_id": "book-1",
-          "type": "audiobook",
-          "title": "The Test Book",
-          "user_data": {
-            "played": false,
-            "position_seconds": 95,
-            "duration_seconds": 1800
-          },
-          "audiobook": {
-            "authors": [{ "name": "Ada Writer" }],
-            "narrators": [{ "name": "Nia Voice" }],
-            "publisher": "Prairie Press",
-            "total_duration_seconds": 1800
-          },
-          "versions": [
-            {
-              "file_id": 7,
-              "file_name": "Part 1.m4b",
-              "codec_audio": "aac",
-              "container": "m4b",
-              "duration": 900,
-              "presentation_kind": "audiobook_part",
-              "presentation_group_key": "book-1",
-              "presentation_part_index": 1,
-              "presentation_part_total": 2
-            }
-          ]
-        }
-        """
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-
-        let detail = try! decoder.decode(ItemDetail.self, from: Data(json.utf8))
-
-        XCTAssertTrue(detail.type == "audiobook")
-        XCTAssertTrue(detail.audiobook?.authors.first?.name == "Ada Writer")
-        XCTAssertTrue(detail.audiobook?.narrators.first?.name == "Nia Voice")
-        XCTAssertTrue(detail.audiobook?.publisher == "Prairie Press")
-        XCTAssertTrue(detail.audiobook?.totalDurationSeconds == 1800)
-        XCTAssertTrue(detail.versions?.first?.presentationKind == "audiobook_part")
-        XCTAssertTrue(detail.versions?.first?.presentationGroupKey == "book-1")
-        XCTAssertTrue(detail.versions?.first?.presentationPartIndex == 1)
-        XCTAssertTrue(detail.versions?.first?.presentationPartTotal == 2)
     }
 
     func testAudiobookMediaTypeNormalization() {

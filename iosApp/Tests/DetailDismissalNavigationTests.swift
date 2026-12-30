@@ -281,26 +281,6 @@ final class DetailDismissalNavigationTests: XCTestCase {
         }
     }
 
-    func testContinueWatchingSeasonIntentWinsWithoutChangingPosterDefaults() throws {
-        let seasons = try JSONDecoder().decode([Season].self, from: Data(#"""
-        [
-          {"contentId":"season-1","seasonNumber":1,"episodeCount":8},
-          {"contentId":"season-3","seasonNumber":3,"episodeCount":8},
-          {"contentId":"specials","seasonNumber":0,"episodeCount":1}
-        ]
-        """#.utf8))
-        let model = ItemDetailViewModel()
-        XCTAssertEqual(model.preferredInitialSeason(seasons: seasons)?.seasonNumber, 1)
-        model.initialResumeSeasonNumber = 3
-        XCTAssertEqual(model.preferredInitialSeason(seasons: seasons)?.seasonNumber, 3)
-        model.initialResumeSeasonNumber = 0
-        XCTAssertEqual(model.preferredInitialSeason(seasons: seasons)?.seasonNumber, 0)
-        model.initialResumeSeasonNumber = 99
-        XCTAssertEqual(model.preferredInitialSeason(seasons: seasons)?.seasonNumber, 1)
-        model.initialResumeSeasonNumber = nil
-        XCTAssertEqual(model.preferredInitialSeason(seasons: seasons)?.seasonNumber, 1)
-    }
-
     func testPreferredInitialSeasonFallsBackToUnplayedSpecials() throws {
         let seasons = try JSONDecoder().decode([Season].self, from: Data(#"""
         [
@@ -361,10 +341,13 @@ final class DetailDismissalNavigationTests: XCTestCase {
         await model.reloadAfterCuration(contentId: id, fetchDetail: { _ in detail },
             fetchSeasons: { _ in SeasonsResponse(seasons: [remaining]) },
             fetchEpisodes: { _, number in
-                XCTAssertEqual(number, 1)
+                XCTAssertNotEqual(number, 3, "A season that left the library has no episodes to read")
                 return EpisodesResponse(episodes: [])
             })
-        XCTAssertEqual(model.selectedSeason?.seasonNumber, 1)
+        // The season stays selected without episodes. The season picker
+        // returns a selection no list holds to a library season.
+        XCTAssertEqual(model.selectedSeason?.seasonNumber, 3)
+        XCTAssertTrue(EpisodeGapRules.selectsUnavailableSeason(library: model.seasons, selected: model.selectedSeason))
         XCTAssertNil(model.episodesBySeason[3])
         XCTAssertTrue(model.episodes.isEmpty)
     }
@@ -382,14 +365,6 @@ final class DetailDismissalNavigationTests: XCTestCase {
         XCTAssertEqual(model.episodes.map(\.episodeNumber), [1, 2])
         XCTAssertEqual(model.episodesBySeason[3], model.episodes)
         XCTAssertFalse(model.isLoadingEpisodes)
-
-        let posterModel = ItemDetailViewModel()
-        posterModel.hydrateFromCache(contentId: detail.contentId)
-        // Ordinary poster entry now hydrates the same cached hierarchy using
-        // its normal initial-season policy, instead of painting an empty rail.
-        XCTAssertEqual(posterModel.selectedSeason?.seasonNumber, 3)
-        XCTAssertEqual(posterModel.episodes.map(\.episodeNumber), [1, 2])
-        XCTAssertFalse(posterModel.isLoadingSeriesHierarchy)
     }
 
     func testContinueWatchingRequestsBothResourcesBeforeEitherResponseReturns() async throws {
@@ -573,11 +548,11 @@ final class DetailDismissalNavigationTests: XCTestCase {
             state.toggleLock(at: orientation)
             XCTAssertTrue(state.isLocked)
             XCTAssertEqual(PlayerOrientationCoordinator.orientationMask(
-                isPlayerActive: state.isPlayerActive, lockedOrientation: state.lockedOrientation
+                isPlayerActive: state.isPlayerActive, lockedOrientation: state.lockedOrientation, browsingOrientations: .portrait
             ), orientation)
             XCTAssertEqual(PlayerOrientationCoordinator.geometryMask(
                 isPlayerActive: state.isPlayerActive, preferredOrientation: .allButUpsideDown,
-                lockedOrientation: state.lockedOrientation
+                lockedOrientation: state.lockedOrientation, browsingOrientations: .portrait
             ), orientation)
         }
     }
@@ -591,7 +566,7 @@ final class DetailDismissalNavigationTests: XCTestCase {
             XCTAssertTrue(state.isLocked)
             XCTAssertEqual(PlayerOrientationCoordinator.geometryMask(
                 isPlayerActive: state.isPlayerActive, preferredOrientation: target,
-                lockedOrientation: state.lockedOrientation
+                lockedOrientation: state.lockedOrientation, browsingOrientations: .portrait
             ), target)
         }
     }
@@ -603,7 +578,7 @@ final class DetailDismissalNavigationTests: XCTestCase {
         state.toggleLock(at: .landscapeRight)
         XCTAssertFalse(state.isLocked)
         XCTAssertEqual(PlayerOrientationCoordinator.orientationMask(
-            isPlayerActive: state.isPlayerActive, lockedOrientation: state.lockedOrientation
+            isPlayerActive: state.isPlayerActive, lockedOrientation: state.lockedOrientation, browsingOrientations: .portrait
         ), .allButUpsideDown)
         state.toggleLock(at: .landscapeLeft)
         state.deactivate()
@@ -642,7 +617,7 @@ final class DetailDismissalNavigationTests: XCTestCase {
             XCTAssertEqual(state.lockedOrientation, lock)
             state.setPlayerCovered(false)
             XCTAssertEqual(PlayerOrientationCoordinator.orientationMask(
-                isPlayerActive: state.isPlayerActive, lockedOrientation: state.lockedOrientation
+                isPlayerActive: state.isPlayerActive, lockedOrientation: state.lockedOrientation, browsingOrientations: .portrait
             ), lock ?? .allButUpsideDown)
         }
     }
@@ -661,8 +636,8 @@ final class DetailDismissalNavigationTests: XCTestCase {
     }
 
     func testBrowsingStaysPortraitOnPhoneAndRotatesOnPad() {
-        XCTAssertEqual(PlayerOrientationCoordinator.browsingOrientations(isPad: false), .portrait)
-        XCTAssertEqual(PlayerOrientationCoordinator.browsingOrientations(isPad: true), .allButUpsideDown)
+        XCTAssertEqual(PlayerOrientationCoordinator.browsingOrientations(isPad: false, hasHinge: false), .portrait)
+        XCTAssertEqual(PlayerOrientationCoordinator.browsingOrientations(isPad: true, hasHinge: false), .allButUpsideDown)
         XCTAssertEqual(PlayerOrientationCoordinator.geometryMask(
             isPlayerActive: false, preferredOrientation: .landscape, browsingOrientations: .allButUpsideDown
         ), .landscape)
@@ -687,12 +662,11 @@ final class DetailDismissalNavigationTests: XCTestCase {
         XCTAssertNil(PlayerScreenOrientation(interfaceOrientation: .unknown))
     }
 
-    func testManualRotationRequestsDoNotLockSubsequentPhoneRotation() {
+    func testManualRotationRequestsTheChosenOrientation() {
         for orientation in [PlayerScreenOrientation.portrait, .landscape] {
             XCTAssertEqual(PlayerOrientationCoordinator.geometryMask(
-                isPlayerActive: true, preferredOrientation: orientation.mask
+                isPlayerActive: true, preferredOrientation: orientation.mask, browsingOrientations: .portrait
             ), orientation.mask)
-            XCTAssertEqual(PlayerOrientationCoordinator.orientationMask(isPlayerActive: true), .allButUpsideDown)
         }
     }
 
@@ -702,23 +676,6 @@ final class DetailDismissalNavigationTests: XCTestCase {
                 isPlayerActive: false, preferredOrientation: mask, browsingOrientations: .portrait
             ), .portrait)
         }
-    }
-
-    func testVideoAllowsPortraitAndBothLandscapeDirections() {
-        let playback = PlayerOrientationCoordinator.orientationMask(isPlayerActive: true)
-        XCTAssertTrue(playback.contains(.portrait))
-        XCTAssertTrue(playback.contains(.landscapeLeft))
-        XCTAssertTrue(playback.contains(.landscapeRight))
-        XCTAssertFalse(playback.contains(.portraitUpsideDown))
-    }
-
-    func testLeavingVideoRestoresPortraitEvenWhenTheDeviceStaysLandscape() {
-        let browsing = PlayerOrientationCoordinator.orientationMask(
-            isPlayerActive: false, browsingOrientations: .portrait
-        )
-        XCTAssertEqual(browsing, .portrait)
-        XCTAssertFalse(browsing.contains(.landscapeLeft))
-        XCTAssertFalse(browsing.contains(.landscapeRight))
     }
 
     func testPlayerFromDetailHasOneOwnerAndReturnsToTheSameNestedPage() throws {
@@ -843,13 +800,11 @@ final class DetailDismissalNavigationTests: XCTestCase {
     }
 
     func testRemotePullDownLeavesOtherScrollGesturesAlone() {
-        XCTAssertTrue(DetailDismissalPolicy.canBeginBack(isAtTop: true, velocity: .init(x: 10, y: 200)))
-        XCTAssertFalse(DetailDismissalPolicy.canBeginBack(isAtTop: false, velocity: .init(x: 0, y: 500)))
-        XCTAssertFalse(DetailDismissalPolicy.canBeginBack(isAtTop: true, velocity: .init(x: 500, y: 20)))
-        XCTAssertFalse(DetailDismissalPolicy.canBeginBack(isAtTop: true, velocity: .init(x: 0, y: -500)))
+        XCTAssertTrue(DetailDismissalPolicy.canBeginBack(velocity: .init(x: 10, y: 200)))
+        XCTAssertFalse(DetailDismissalPolicy.canBeginBack(velocity: .init(x: 500, y: 20)))
+        XCTAssertFalse(DetailDismissalPolicy.canBeginBack(velocity: .init(x: 0, y: -500)))
     }
 
-    #if os(iOS)
     /// Back is a swipe to the right, or to the left in right-to-left layouts.
     func testSwipeBackStartsOnlyOnAMostlySidewaysSwipeTowardBack() {
         XCTAssertTrue(DetailSwipeBackPolicy.canBegin(velocity: .init(x: 500, y: 100), direction: 1))
@@ -933,5 +888,4 @@ final class DetailDismissalNavigationTests: XCTestCase {
         XCTAssertFalse(DetailSwipeBackPolicy.shouldCompleteVertical(translation: 90, velocity: 100, height: 951))
         XCTAssertFalse(DetailSwipeBackPolicy.shouldCompleteVertical(translation: 20, velocity: 1200, height: 951))
     }
-    #endif
 }

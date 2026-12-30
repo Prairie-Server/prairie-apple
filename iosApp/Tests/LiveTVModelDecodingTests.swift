@@ -21,7 +21,7 @@ final class LiveTVModelDecodingTests: XCTestCase {
     }
 
     func testChannelFullDecodeAndDisplayHelpers() throws {
-        let channel = try decode(LiveTVChannel.self, """
+        let channel = try decode(PrairieLiveTVChannel.self, """
         {
           "id": "ch-1",
           "tuner_id": "tuner-a",
@@ -45,7 +45,7 @@ final class LiveTVModelDecodingTests: XCTestCase {
     }
 
     func testChannelDisplayFallsBackWithoutCallsignOrOverride() throws {
-        let channel = try decode(LiveTVChannel.self, """
+        let channel = try decode(PrairieLiveTVChannel.self, """
         {
           "id": "ch-2",
           "tuner_id": "tuner-a",
@@ -64,7 +64,7 @@ final class LiveTVModelDecodingTests: XCTestCase {
     }
 
     func testChannelDisplayFallsBackToNumberWhenLabelsAreBlank() throws {
-        let channel = try decode(LiveTVChannel.self, """
+        let channel = try decode(PrairieLiveTVChannel.self, """
         {
           "id": "ch-3",
           "tuner_id": "tuner-a",
@@ -84,7 +84,7 @@ final class LiveTVModelDecodingTests: XCTestCase {
     }
 
     func testChannelsItemsEnvelopeDecodeToleratesMissingFields() throws {
-        let response = try decode(LiveTVItemsResponse<LiveTVChannel>.self, """
+        let response = try decode(LiveTVItemsResponse<PrairieLiveTVChannel>.self, """
         {
           "items": [
             {
@@ -105,7 +105,7 @@ final class LiveTVModelDecodingTests: XCTestCase {
         XCTAssertEqual(response.items.map(\.id), ["a", "b"])
         XCTAssertEqual(response.items[1].number, "")
         XCTAssertTrue(response.items[1].enabled)
-        XCTAssertEqual(try decode(LiveTVItemsResponse<LiveTVChannel>.self, "{}").items.count, 0)
+        XCTAssertEqual(try decode(LiveTVItemsResponse<PrairieLiveTVChannel>.self, "{}").items.count, 0)
     }
 
     func testGuideItemsEnvelopeAndProgramDecode() throws {
@@ -256,7 +256,7 @@ final class LiveTVModelDecodingTests: XCTestCase {
     }
 
     func testProgramDisplayTitleAndNowNextDefaults() throws {
-        let program = try decode(LiveTVProgram.self, """
+        let program = try decode(PrairieLiveTVProgram.self, """
         {
           "id": "prog-blank",
           "channel_id": "ch-1",
@@ -340,19 +340,19 @@ final class LiveTVModelDecodingTests: XCTestCase {
         let now = cal.date(from: "2026-07-25T18:30:00Z")!
 
         let programs = [
-            LiveTVProgram(
+            PrairieLiveTVProgram(
                 id: "a", channelId: "ch", sourceId: nil, seriesId: "",
                 externalId: nil, start: t0, stop: t1, title: "Now Show",
                 subtitle: "", description: "", season: nil, episode: nil,
                 genres: [], imageUrl: "", isNew: false, isLive: false
             ),
-            LiveTVProgram(
+            PrairieLiveTVProgram(
                 id: "b", channelId: "ch", sourceId: nil, seriesId: "",
                 externalId: nil, start: t1, stop: t2, title: "Next Show",
                 subtitle: "", description: "", season: nil, episode: nil,
                 genres: [], imageUrl: "", isNew: false, isLive: false
             ),
-            LiveTVProgram(
+            PrairieLiveTVProgram(
                 id: "c", channelId: "ch", sourceId: nil, seriesId: "",
                 externalId: nil, start: t2, stop: t3, title: "Later",
                 subtitle: "", description: "", season: nil, episode: nil,
@@ -374,13 +374,13 @@ final class LiveTVModelDecodingTests: XCTestCase {
         let now = cal.date(from: "2026-07-25T19:15:00Z")!
 
         let programs = [
-            LiveTVProgram(
+            PrairieLiveTVProgram(
                 id: "ended", channelId: "ch", sourceId: nil, seriesId: "",
                 externalId: nil, start: t0, stop: t1, title: "Ended",
                 subtitle: "", description: "", season: nil, episode: nil,
                 genres: [], imageUrl: "", isNew: false, isLive: false
             ),
-            LiveTVProgram(
+            PrairieLiveTVProgram(
                 id: "airing", channelId: "ch", sourceId: nil, seriesId: "",
                 externalId: nil, start: t1, stop: t2, title: "Airing",
                 subtitle: "", description: "", season: nil, episode: nil,

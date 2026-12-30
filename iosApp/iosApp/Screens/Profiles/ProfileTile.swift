@@ -57,6 +57,9 @@ struct ProfileTile: View {
     @Environment(\.locale) private var locale
     let profile: UserProfile
     var isRemembered: Bool = false
+    var isEditing = false
+    /// The open profile, ringed in the switcher.
+    var isCurrent = false
     /// Avatar diameter. The picker sizes avatars to the household; badges
     /// and text scale with it.
     var size: CGFloat = tileSize
@@ -66,6 +69,7 @@ struct ProfileTile: View {
     let action: () -> Void
 
     @FocusState private var isFocused: Bool
+    @State private var failedPictureURL: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var tint: Color {
@@ -79,8 +83,13 @@ struct ProfileTile: View {
             VStack(spacing: 0) {
                 avatar
                     .frame(width: size, height: size)
+                    .overlay {
+                        if isCurrent {
+                            Circle().strokeBorder(Color.prairieOnSurface, lineWidth: 2).padding(-5)
+                        }
+                    }
                     .overlay(alignment: .bottomTrailing) {
-                        if profile.hasPin { lockBadge }
+                        if isEditing || profile.hasPin { lockBadge }
                     }
                     .overlay(alignment: .topTrailing) {
                         if profile.isChild { kidsBadge }
@@ -124,6 +133,7 @@ struct ProfileTile: View {
         #endif
         .accessibilityLabel(profile.name)
         .accessibilityValue(accessibilityValue)
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 
     private var nameOpacity: Double {
@@ -154,12 +164,10 @@ struct ProfileTile: View {
     private var avatarContent: some View {
         let avatar = profile.avatarEmoji?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if let serverURL = ProfileAvatarResolver.serverResolvedImageURL(profile.avatarImageUrl) {
-            AsyncImageView(url: serverURL, contentMode: .fill)
-                .frame(width: size, height: size)
+            picture(serverURL)
         } else if ProfileAvatarResolver.isImage(avatar) {
             if let url = ProfileAvatarResolver.imageURL(for: avatar) {
-                AsyncImageView(url: url, contentMode: .fill)
-                    .frame(width: size, height: size)
+                picture(url)
             } else {
                 initialFallback
             }
@@ -169,6 +177,21 @@ struct ProfileTile: View {
                 .font(.system(size: emojiSize * scale))
         } else {
             initialFallback
+        }
+    }
+
+    /// The initial stands in once the picture fails, until a retry loads it.
+    private func picture(_ url: String) -> some View {
+        ZStack {
+            if failedPictureURL == url { initialFallback }
+            AsyncImageView(
+                url: url,
+                contentMode: .fill,
+                placeholderStyle: .clear,
+                onImageLoaded: { failedPictureURL = nil },
+                onLoadFailed: { _ in failedPictureURL = url }
+            )
+            .frame(width: size, height: size)
         }
     }
 
@@ -186,7 +209,7 @@ struct ProfileTile: View {
 
     private var lockBadge: some View {
         let lockSize = lockSize * scale
-        return Image(systemName: "lock.fill")
+        return Image(systemName: isEditing ? "pencil" : "lock.fill")
             .font(.system(size: lockSize * 0.42, weight: .semibold))
             .foregroundStyle(Color.prairieOnSurface.opacity(0.75))
             .frame(width: lockSize, height: lockSize)
@@ -211,6 +234,7 @@ struct ProfileTile: View {
 
     private var accessibilityValue: String {
         var values: [String] = []
+        if isEditing { values.append(AppLanguage.string(.profilesEditTitle)) }
         if isRemembered { values.append(rememberedAccessibilityValue) }
         if profile.hasPin { values.append(AppLanguage.string(.profilesPinProtected)) }
         if profile.isChild { values.append(AppLanguage.string(.profilesKidsProfile)) }

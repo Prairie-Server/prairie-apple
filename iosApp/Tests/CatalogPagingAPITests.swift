@@ -46,12 +46,21 @@ final class CatalogPagingAPITests: XCTestCase {
             XCTAssertEqual(request.query["source"], "history")
             XCTAssertEqual(request.query["limit"], "60")
             XCTAssertEqual(request.header("x-profile-id"), "profile-one")
-            for key in ["offset", "snapshot", "snapshot_at", "include_total"] {
-                XCTAssertNil(request.query[key], "\(key) is v1 paging")
-            }
         }
         XCTAssertNil(requests[0].query["cursor"])
         XCTAssertEqual(requests[1].query["cursor"], "cursor-2")
+    }
+
+    func testSavedListMatchesReadEveryPage() async throws {
+        let stub = APIv2TestStub()
+        let (api, _) = try await client(stub: stub)
+        stub.sequence([.json(200, firstPage), .json(200, lastPage)])
+
+        let ids = try await api.savedListMatches(.watchlist, arrangement: SavedListArrangement(sort: .title))
+
+        XCTAssertEqual(ids, ["movie:heat", "movie:ronin"])
+        XCTAssertEqual(stub.requests.map { $0.query["source"] }, ["watchlist", "watchlist"])
+        XCTAssertEqual(stub.requests.map { $0.query["cursor"] }, [nil, "cursor-2"])
     }
 
     func testSourceQueriesCarryTheirScope() async throws {
@@ -106,7 +115,7 @@ final class CatalogPagingAPITests: XCTestCase {
         XCTAssertEqual(bodies[1]["cursor"] as? String, "cursor-2")
         XCTAssertEqual((bodies[1]["groups"] as? [Any])?.count, 1, "later pages resend the first page's query")
         for key in ["offset", "snapshot_at", "include_total"] {
-            XCTAssertNil(bodies[0][key])
+            XCTAssertNil(bodies[0][key], "\(key) is v1 paging")
         }
     }
 

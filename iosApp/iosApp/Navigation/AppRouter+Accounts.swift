@@ -73,6 +73,8 @@ struct AddProfileRequest: Identifiable, Equatable {
     /// The server, account and profile the row was chosen under. What
     /// follows a create belongs to that session only.
     let session: AccountScope?
+    /// The account's profiles when Add Profile was chosen.
+    var profileIDs: Set<String> = []
 
     /// What choosing Add Profile does.
     enum Start: Equatable {
@@ -90,18 +92,24 @@ struct AddProfileRequest: Identifiable, Equatable {
     /// - Parameters:
     ///   - profiles: the account's profiles, fresh when the server answered.
     ///   - openProfileID: the profile that is open.
-    static func start(profiles: [UserProfile], openProfileID: String?) -> Start {
-        guard profiles.count <= 1 else { return .picker }
+    ///   - allowsSeveral: Add was chosen beside the account's profiles, so
+    ///     having several is expected: the form opens when the primary one
+    ///     is open. Any other has to borrow it, which the picker does.
+    static func start(profiles: [UserProfile], openProfileID: String?, allowsSeveral: Bool = false) -> Start {
+        if profiles.count > 1 {
+            guard allowsSeveral, let primary = profiles.first(where: \.isPrimary),
+                  primary.id == openProfileID else { return .picker }
+            return .form(primary: primary)
+        }
         guard let only = profiles.first, only.id == openProfileID else { return .unavailable }
         return .form(primary: only)
     }
 
     /// Whether the picker shows once the form has closed after a create that
-    /// succeeded or whose answer never arrived. Only a fresh list that holds
-    /// one profile shows nothing was added; a list that couldn't be read
-    /// doesn't.
-    static func showsPicker(afterCreateWith freshProfileCount: Int?) -> Bool {
-        freshProfileCount != 1
+    /// succeeded or whose answer never arrived. Only a fresh list of the same
+    /// profiles shows nothing was added; one that couldn't be read doesn't.
+    static func showsPicker(afterCreateWith fresh: Set<String>?, previous: Set<String>) -> Bool {
+        fresh != previous
     }
 
     /// Whether a step that waited on the server may go on. The session it
@@ -118,6 +126,14 @@ struct AddProfileRequest: Identifiable, Equatable {
         guard request == nil, let started, started.profileId != nil else { return false }
         return started == current
     }
+}
+
+/// What the picker does as soon as it opens, chosen in the switcher.
+enum PickerStart: Equatable {
+    /// Opens a profile, with the PIN the person already entered.
+    case open(profileID: String, pin: String?)
+    case manage
+    case add
 }
 
 /// Where the app goes when the active server has no signed-in account.
@@ -229,10 +245,14 @@ extension AppRouter {
     /// Opens profile creation from the profile menu by the picker's rules:
     /// the account's primary profile manages its profiles, and its PIN is
     /// asked first when it has one.
-    func beginAddProfile() {
+    ///
+    /// `allowsSeveral` is for the switcher, which lists the profiles beside
+    /// Add (`AddProfileRequest.start`).
+    func beginAddProfile(allowsSeveral: Bool = false) {
         guard addProfileRequest == nil, authState == .authenticated else { return }
         let session = AccountScope.current
-        Task { @MainActor in
+        addProfileLookup?.cancel()
+        addProfileLookup = Task { @MainActor in
             // A fresh list, so a PIN set on another device is asked for; the
             // cached one when the server can't be reached.
             let cached: [UserProfile]? = ResponseCache.shared.get(CacheKey.profiles)
@@ -241,19 +261,30 @@ extension AppRouter {
             // or profile can have changed meanwhile. The list, and a cached
             // one above all, then belongs to the session that was replaced.
             // Add Profile can also have been chosen again and be on screen.
-            guard authState == .authenticated,
+            guard !Task.isCancelled, authState == .authenticated,
                   AddProfileRequest.mayProceed(
                       startedIn: session, now: AccountScope.current, onScreen: addProfileRequest
                   ) else { return }
-            switch AddProfileRequest.start(profiles: profiles, openProfileID: session?.profileId) {
+            switch AddProfileRequest.start(
+                profiles: profiles, openProfileID: session?.profileId, allowsSeveral: allowsSeveral
+            ) {
             case .form(let primary):
-                addProfileRequest = AddProfileRequest(primary: primary, session: session)
+                addProfileRequest = AddProfileRequest(
+                    primary: primary, session: session, profileIDs: Set(profiles.map(\.id))
+                )
             case .picker:
-                switchProfile()
+                showPicker(starting: allowsSeveral ? .add : nil)
             case .unavailable:
                 accountActionError = AppLanguage.string(.profilesErrorNoPrimaryCreate)
             }
         }
+    }
+
+    /// Closes Add Profile for a screen that opens in its place, also before
+    /// the form shows and after it was sent.
+    func cancelAddProfile() {
+        addProfileLookup?.cancel()
+        addProfileRequest = nil
     }
 
     /// Whether `request` is the one on screen. False once its prompt was
@@ -283,14 +314,18 @@ extension AppRouter {
     /// while the session the request was made in is still the one open,
     /// and not over an Add Profile request that came up meanwhile.
     func finishAddProfile(_ request: AddProfileRequest) {
+        // Search took the form's place while the server was creating.
+        guard isPresenting(request) else { return }
         closeAddProfile(request)
-        Task { @MainActor in
-            let freshCount = (try? await StartupContentPrefetcher.fetchProfiles())?.count
-            guard authState == .authenticated,
+        addProfileLookup = Task { @MainActor in
+            let fresh = (try? await StartupContentPrefetcher.fetchProfiles()).map { Set($0.map(\.id)) }
+            guard !Task.isCancelled, authState == .authenticated,
                   AddProfileRequest.mayProceed(
                       startedIn: request.session, now: AccountScope.current, onScreen: addProfileRequest
                   ),
-                  AddProfileRequest.showsPicker(afterCreateWith: freshCount) else { return }
+                  AddProfileRequest.showsPicker(
+                      afterCreateWith: fresh, previous: request.profileIDs
+                  ) else { return }
             switchProfile()
         }
     }
@@ -392,25 +427,76 @@ extension AppRouter {
 
     /// Makes another saved account the active one on its server (switching
     /// server first when needed) and shows its picker, which waits for a
-    /// choice; a single profile without a PIN opens directly.
+    /// choice; a single profile without a PIN opens directly. An account
+    /// whose login the server refuses goes to its sign-in instead.
+    ///
+    /// The switch closes the open profile, so the main screens never stay up
+    /// after it, whichever way it ends. They stay only when it fails before
+    /// anything changed.
     func openAccount(_ localAccountId: String, onServer serverId: String) async throws {
         guard !isSigningOut else { throw CancellationError() }
         isSigningOut = true
+        isOpeningAccount = true
         accountActionError = nil
-        defer { isSigningOut = false }
-        try await AccountSessions.switchTo(account: localAccountId, onServer: serverId)
+        defer {
+            isSigningOut = false
+            isOpeningAccount = false
+        }
+        let previousScope = accountStores.auth.scope
+        let hadOpenAccount = accountStores.auth.openAccount != nil
+        do {
+            try await AccountSessions.switchTo(account: localAccountId, onServer: serverId, using: accountStores)
+        } catch AccountSwitchError.signInRequired {
+            showExpiredSignIn(account: localAccountId, onServer: serverId)
+            return
+        } catch {
+            if hadOpenAccount, accountStores.auth.openAccount == nil {
+                routeWithoutSignedInAccount()
+            } else if accountStores.auth.scope != previousScope {
+                choosesAccountFirst = true
+                withoutStackCrossfade { resetAfterServerResolution(to: .needsProfile) }
+            }
+            throw error
+        }
         MarqueeScene.shared.showActiveServer()
         recordScreenBreadcrumb(target: "profileSelection", action: "changeAccount")
         choosesAccountFirst = false
         skipsSingleProfilePicker = true
         pickerRequestedByPerson = false
-        // The server can refuse the account's session during the switch.
-        // It then waits to sign in again, and routes as an expiry does.
-        guard AuthService.shared.openAccount != nil else {
+        guard accountStores.auth.openAccount != nil else {
             routeWithoutSignedInAccount()
             return
         }
         withoutStackCrossfade { resetAfterServerResolution(to: .needsProfile) }
+        // The picker's first request can be the one the server refuses.
+        justOpenedAccount = AccountSelection(serverId: serverId, localAccountId: localAccountId)
+    }
+
+    /// Whether a profile chosen on `picker` (`profileFlowRevision`) may open
+    /// Home. A profile without a PIN opens without asking the server, so the
+    /// first request after it can be the one that finds the login refused.
+    /// The expiry may have routed already, and Home must not replace that;
+    /// when it hasn't, it routes here.
+    func canOpenHome(fromPicker picker: Int) -> Bool {
+        guard authState == .needsProfile, profileFlowRevision == picker else { return false }
+        guard accountStores.auth.openAccount != nil else {
+            expiredSession()
+            return false
+        }
+        return true
+    }
+
+    /// Sign-in for an account the person chose whose login the server
+    /// refused, saying so. Back returns to Change Account.
+    func showExpiredSignIn(account localAccountId: String, onServer serverId: String) {
+        recordScreenBreadcrumb(target: "login", action: "sessionExpired")
+        let account = try? accountStores.accounts.account(localAccountId, onServer: serverId)
+        withoutStackCrossfade {
+            resetAfterServerResolution(to: .needsLogin)
+            accountSignIn = AccountSignInRequest(serverId: serverId, username: account?.username,
+                                                 renewingAccountId: localAccountId, returnsToChangeAccount: true)
+            showsSessionExpired = true
+        }
     }
 
     // MARK: - Sign-in
@@ -482,7 +568,7 @@ extension AppRouter {
             } else if request.renewingAccountId == nil {
                 await AccountSessions.verifyActiveAccountIfNeeded()
             }
-            loginNotice = nil
+            showsSessionExpired = false
             accountSignIn = request
             recordScreenBreadcrumb(target: "login", action: request.renewingAccountId == nil ? "addAccount" : "signInAgain")
             withoutStackCrossfade {

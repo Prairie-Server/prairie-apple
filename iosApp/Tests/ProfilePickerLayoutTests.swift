@@ -12,12 +12,14 @@ final class ProfilePickerLayoutTests: XCTestCase {
         let first = UserProfile(id: "a", name: "A", avatarEmoji: nil, hasPin: false, isChild: false)
         let second = UserProfile(id: "b", name: "B", avatarEmoji: nil, hasPin: false, isChild: false)
         let picker = ProfileSelectionViewModel()
+        picker.profiles = [first, second]
         XCTAssertTrue(picker.beginSelection(first))
         XCTAssertFalse(picker.beginSelection(second))
         XCTAssertFalse(picker.beginSelection(first))
         XCTAssertEqual(picker.selectingProfileID, first.id)
 
         let offering = ProfileSelectionViewModel()
+        offering.profiles = [first, second]
         offering.rememberOffer = first
         XCTAssertFalse(offering.beginSelection(second))
         XCTAssertNil(offering.selectingProfileID)
@@ -92,8 +94,8 @@ final class PINEntryLayoutTests: XCTestCase {
     func testPINPadFitsTheSmallestPhone() {
         let profile = UserProfile(id: "kid", name: "Restricted", avatarEmoji: nil, hasPin: true, isChild: true)
         let host = UIHostingController(rootView: PINEntryView(profile: profile, onCancel: {}) { _ in })
-        // iPhone SE in portrait, below the status bar.
-        let available = CGSize(width: 375, height: 647)
+        // iPhone SE in portrait, below the status bar and 50 points for the toolbar's Back button.
+        let available = CGSize(width: 375, height: 597)
         // Within a point: layout rounds to the screen's pixel grid.
         XCTAssertLessThanOrEqual(host.sizeThatFits(in: available).height, available.height + 1)
     }

@@ -7,6 +7,10 @@ enum DetailHeroFactToken: Hashable {
     case community(String)
 }
 
+extension DetailHeroFactToken: ExpressibleByStringLiteral {
+    init(stringLiteral value: String) { self = .text(value) }
+}
+
 /// Builds the eyebrow, source, facts and credit strings the detail heroes
 /// show (`PhoneDetailHero` on iPhone, iPad and Mac, `TVDetailHero` on Apple
 /// TV) from an `ItemDetail`, so the platforms share one set of editorial

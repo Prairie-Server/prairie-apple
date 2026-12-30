@@ -31,6 +31,7 @@ struct SettingsView: View {
             diagnosticsModel: diagnosticsModel,
             uiCustomization: uiCustomization
         )
+        .task { await viewModel.loadNotInterestedOffer() }
         .task {
             await viewModel.loadSettings()
             await diagnosticsModel.load(profile: viewModel.activeProfile)
@@ -38,14 +39,3 @@ struct SettingsView: View {
     }
     #endif
 }
-
-#if os(iOS)
-struct SettingsRowChevron: View {
-    var body: some View {
-        Image(systemName: "chevron.forward")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(Color.prairieSecondaryText.opacity(0.6))
-            .accessibilityHidden(true)
-    }
-}
-#endif

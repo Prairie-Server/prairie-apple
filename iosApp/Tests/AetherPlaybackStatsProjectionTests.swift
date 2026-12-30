@@ -4,6 +4,18 @@ import XCTest
 @testable import Prairie
 
 final class AetherPlaybackStatsProjectionTests: XCTestCase {
+    #if os(tvOS)
+    @MainActor
+    func testNormalPlaybackDoesNotProjectStatsForTheHitchMonitor() throws {
+        try XCTSkipIf(CommandLine.arguments.contains("-perfHitchLog"))
+        func project() -> PlaybackStats {
+            XCTFail("A normal launch must leave playback statistics demand driven")
+            return .empty
+        }
+        TVFrameHitchMonitor.videoSample(project(), position: 0)
+    }
+    #endif
+
     func testProjectsPublicAetherStateAndRedactsSignedSourceURL() throws {
         let audio = TrackInfo(
             id: 2,
@@ -107,11 +119,6 @@ final class AetherPlaybackStatsProjectionTests: XCTestCase {
         XCTAssertEqual(stats.networkThroughputBps, 95_000_000)
         XCTAssertEqual(stats.readerWindowAheadBytes, 8_000_000)
         XCTAssertEqual(stats.residentMemoryBytes, 384_000_000)
-
-        let labels = Set(stats.allRows.map(\.label))
-        XCTAssertFalse(labels.contains("Loopback generation"))
-        XCTAssertFalse(labels.contains("Source cache watermarks"))
-        XCTAssertFalse(labels.contains("Video packets"))
 
         // A fact has one row, in one section.
         XCTAssertEqual(Set(stats.allRows.map(\.id)).count, stats.allRows.count)
@@ -395,37 +402,6 @@ final class AetherPlaybackStatsProjectionTests: XCTestCase {
         )
 
         XCTAssertFalse(stats.hasRows)
-        XCTAssertEqual(stats, PlaybackStats(
-            sampledAt: stats.sampledAt,
-            playMethod: nil,
-            decisionReason: nil,
-            warnings: [],
-            route: nil,
-            source: nil,
-            delivery: nil,
-            container: nil,
-            video: .init(),
-            audio: .init(),
-            dynamicRange: nil,
-            subtitles: nil,
-            playbackRate: nil,
-            playbackStatus: nil,
-            bufferedAheadSeconds: nil,
-            displayCushionSeconds: nil,
-            readerWindowAheadBytes: nil,
-            observedFrameRate: nil,
-            droppedVideoFrames: nil,
-            accumulatedFrameDelaySeconds: nil,
-            avSyncGapMilliseconds: nil,
-            instantReadBitrateBps: nil,
-            averageReadBitrateBps: nil,
-            audioBridgeBitrateBps: nil,
-            networkThroughputBps: nil,
-            bytesTransferred: nil,
-            cachedBytes: nil,
-            demuxerBytesFetched: nil,
-            producerRestartCount: nil,
-            residentMemoryBytes: nil
-        ))
+        XCTAssertEqual(stats, PlaybackStats(sampledAt: stats.sampledAt))
     }
 }

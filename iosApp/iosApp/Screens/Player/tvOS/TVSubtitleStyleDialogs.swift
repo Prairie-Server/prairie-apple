@@ -156,19 +156,19 @@ struct TVSubtitleAppearanceDialog: View {
 
                         HUDToggleRow(
                             label: .playerSubtitlesStyleTextOutline,
-                            isOn: viewModel.settings.subtitleAppearance.textOutline
+                            isOn: viewModel.settings.subtitleAppearance.hasOutline
                         ) { enabled in
-                            viewModel.updateSubtitleAppearance { $0.textOutline = enabled }
+                            viewModel.updateSubtitleAppearance { $0.hasOutline = enabled }
                         }
                         .focused($focusedField, equals: .outlineToggle)
                         .id(Field.outlineToggle)
 
                         HUDSettingRow(
                             label: .playerHudSubtitleOutline,
-                            value: viewModel.settings.subtitleAppearance.textOutline
+                            value: viewModel.settings.subtitleAppearance.hasOutline
                                 ? label(for: viewModel.settings.subtitleAppearance.textOutlineColor, in: Self.outlineColorOptions)
                                 : "—",
-                            colorHex: viewModel.settings.subtitleAppearance.textOutline
+                            colorHex: viewModel.settings.subtitleAppearance.hasOutline
                                 ? viewModel.settings.subtitleAppearance.textOutlineColor
                                 : nil
                         ) {
@@ -271,18 +271,16 @@ struct TVSubtitleAppearanceDialog: View {
             .tvPlayerGlassPanel()
             .focusSection()
             .defaultFocus($focusedField, .style)
-            .disabled(activePicker != nil)
+            .modifier(HUDPaneEntry {
+                if activePicker == nil { focusedField = .style }
+            })
             .opacity(activePicker != nil ? 0.28 : 1)
-
-            if let activePicker {
-                HUDPickerDialog(presentation: activePicker, onClose: closePicker)
-            }
+        }
+        .playerDialogCover(item: activePicker) { picker in
+            HUDPickerDialog(presentation: picker, onClose: { activePicker = nil })
         }
         .animation(.easeOut(duration: PrairieTheme.fastDuration), value: activePicker?.id)
-        // Defensive: the picker's own exit handler consumes Menu while it has
-        // focus, but if focus ever escapes it we still want Menu to close the
-        // picker, not tear down the whole dialog.
-        .onExitCommand(perform: activePicker == nil ? onClose : closePicker)
+        .onExitCommand(perform: onClose)
     }
 
     private var closeButton: some View {
@@ -292,12 +290,6 @@ struct TVSubtitleAppearanceDialog: View {
         .buttonStyle(HUDCircleButtonStyle())
         .focused($focusedField, equals: .close)
         .accessibilityLabel(Text(.playerHudCloseAppearance))
-    }
-
-    private func closePicker() {
-        guard let field = activePicker?.returnField else { return }
-        activePicker = nil
-        focusedField = field
     }
 
     private var opacityLabel: String {
@@ -431,9 +423,9 @@ struct TVSubtitleBrightnessDialog: View {
 
                         HUDToggleRow(
                             label: .playerHudOnlyOnThisAppleTv,
-                            isOn: viewModel.settings.subtitleUsesDeviceBrightnessOverride
+                            isOn: viewModel.settings.subtitleUsesDeviceOverride
                         ) { enabled in
-                            Task { await viewModel.setSubtitleBrightnessDeviceOverrideEnabled(enabled) }
+                            Task { await viewModel.setSubtitleDeviceOverrideEnabled(enabled) }
                         }
                         .disabled(matchesSystem)
                         .opacity(matchesSystem ? 0.45 : 1)
@@ -460,15 +452,16 @@ struct TVSubtitleBrightnessDialog: View {
             .tvPlayerGlassPanel()
             .focusSection()
             .defaultFocus($focusedField, matchesSystem ? .close : .range(orderedRanges[0]))
-            .disabled(activePicker != nil)
+            .modifier(HUDPaneEntry {
+                if activePicker == nil { focusedField = matchesSystem ? .close : .range(orderedRanges[0]) }
+            })
             .opacity(activePicker != nil ? 0.28 : 1)
-
-            if let activePicker {
-                HUDPickerDialog(presentation: activePicker, onClose: closePicker)
-            }
+        }
+        .playerDialogCover(item: activePicker) { picker in
+            HUDPickerDialog(presentation: picker, onClose: { activePicker = nil })
         }
         .animation(.easeOut(duration: PrairieTheme.fastDuration), value: activePicker?.id)
-        .onExitCommand(perform: activePicker == nil ? onClose : closePicker)
+        .onExitCommand(perform: onClose)
     }
 
     private var closeButton: some View {
@@ -478,12 +471,6 @@ struct TVSubtitleBrightnessDialog: View {
         .buttonStyle(HUDCircleButtonStyle())
         .focused($focusedField, equals: .close)
         .accessibilityLabel(Text(.commonDone))
-    }
-
-    private func closePicker() {
-        guard let field = activePicker?.returnField else { return }
-        activePicker = nil
-        focusedField = field
     }
 
     private static func brightnessOptions(current: Int) -> [HUDDropdownOption] {

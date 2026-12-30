@@ -19,6 +19,12 @@ struct RefreshAccountIdentity: Hashable, Sendable {
         self.credentialGenerationID = credentialGenerationID
         self.localAccountId = localAccountId
     }
+
+    /// What this identity becomes once the server refuses its login: the
+    /// same credential epoch, naming no account.
+    var afterRefusedLogin: RefreshAccountIdentity {
+        RefreshAccountIdentity(serverId: serverId, serverURL: serverURL, credentialGenerationID: credentialGenerationID)
+    }
 }
 
 struct CapturedRefreshCredential: Equatable, Sendable {
@@ -90,7 +96,6 @@ struct CapturedDurableAccountAuth: Sendable {
 
 /// One account signed out by `TokenStore.signOutActiveAccount()`.
 struct AccountSignOutResult: Equatable, Sendable {
-    let serverId: String
     /// The removed account. Callers delete the local data keyed by it. Nil
     /// when the server had no saved account.
     let localAccountId: String?
@@ -853,6 +858,10 @@ actor TokenStore {
             // Account refresh must not re-mirror a stale profile credential
             // during an in-progress profile transition.
             mirrorActiveAccessValueForExtension()
+            // The gateway reads the current token when it handles this
+            // notification. Two rotations need not be delivered in order.
+            DirectConnections.accessTokenRefreshed(
+                registryServerID: serverId, localAccountID: rotated.localAccountId)
             return true
         }
     }
@@ -961,8 +970,7 @@ actor TokenStore {
         // the cleared state names no account; the epoch still names the
         // credentials the server refused.
         let expected = event.disposition == .persistentSessionCleared
-            ? RefreshAccountIdentity(serverId: event.account.serverId, serverURL: event.account.serverURL,
-                                     credentialGenerationID: event.account.credentialGenerationID)
+            ? event.account.afterRefusedLogin
             : event.account
         guard refreshAccountIdentity() == expected else { return false }
 
@@ -1498,8 +1506,20 @@ actor TokenStore {
     /// Check ownership in the same actor turn as removal. Even a second
     /// sign-in to the same account has a different credential generation.
     func signOutActiveAccount(ifCurrent expected: RefreshAccountIdentity?) -> AccountSignOutResult? {
-        guard temporaryScope == nil, refreshAccountIdentity() == expected else { return nil }
+        guard temporaryScope == nil, stillHolds(expected) else { return nil }
         return signOutActiveAccount()
+    }
+
+    /// Whether the login in `expected` is still this server's, including
+    /// after the server refused it: the account then stays selected, waiting
+    /// to sign in again. Any newer login has another credential generation.
+    func stillHolds(_ expected: RefreshAccountIdentity?) -> Bool {
+        let current = refreshAccountIdentity()
+        if current == expected { return true }
+        guard temporaryScope == nil, let expected, let localAccountId = expected.localAccountId,
+              current == expected.afterRefusedLogin,
+              let selected = try? accounts.activeAccount(onServer: expected.serverId) else { return false }
+        return selected.localAccountId == localAccountId && selected.needsSignIn
     }
 
     /// Signs out of the account requests on the active server use and
@@ -1521,7 +1541,7 @@ actor TokenStore {
                 outcome: "cleared",
                 reason: "temporaryScope"
             )
-            return AccountSignOutResult(serverId: temporaryScope.serverId, localAccountId: nil, durable: true)
+            return AccountSignOutResult(localAccountId: nil, durable: true)
         }
         let serverId = activeServerId
         var signedOut: String?
@@ -1550,7 +1570,7 @@ actor TokenStore {
                 outcome: "cleared",
                 reason: "noActiveServer"
             )
-            return AccountSignOutResult(serverId: serverId, localAccountId: nil, durable: true)
+            return AccountSignOutResult(localAccountId: nil, durable: true)
         }
         recordSessionEvent(
             phase: "clearTokens",
@@ -1563,7 +1583,7 @@ actor TokenStore {
         defaults.removeObject(forKey: profileIdDefaultsKey)
         clearMirroredTokensForExtension()
         removeDisplayTargets(registeredBy: serverId, account: signedOut)
-        return AccountSignOutResult(serverId: serverId, localAccountId: signedOut, durable: durable)
+        return AccountSignOutResult(localAccountId: signedOut, durable: durable)
     }
 
     /// The account whose credentials requests send on `serverId` now. Nil
@@ -1595,7 +1615,7 @@ actor TokenStore {
     func signOutInactiveAccount(_ expected: Account) -> AccountSignOutResult {
         let localAccountId = expected.localAccountId
         let serverId = expected.serverId
-        let refused = AccountSignOutResult(serverId: serverId, localAccountId: nil, durable: false)
+        let refused = AccountSignOutResult(localAccountId: nil, durable: false)
         guard !serverId.isEmpty, temporaryScope?.serverId != serverId else { return refused }
         if loadedAccountId(onServer: serverId) == localAccountId { return refused }
         do {
@@ -1614,7 +1634,7 @@ actor TokenStore {
         }
         recordSessionEvent(phase: "clearTokens", outcome: "cleared", reason: "inactiveAccount")
         removeDisplayTargets(registeredBy: serverId, account: localAccountId)
-        return AccountSignOutResult(serverId: serverId, localAccountId: localAccountId, durable: true)
+        return AccountSignOutResult(localAccountId: localAccountId, durable: true)
     }
 
     /// Delete every account on an arbitrary server. Used by the registry

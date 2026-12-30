@@ -87,12 +87,6 @@ final class PhoneDetailCenteredColumnTests: XCTestCase {
         }
     }
 
-    func testEpisodeListRowsUseAFixedStill() {
-        let layout = PhoneEpisodeStackLayout(style: .list, width: 382)
-        XCTAssertEqual(layout.columns, 1)
-        XCTAssertEqual(layout.cardWidth, PhoneEpisodeStackLayout.rowStillWidth)
-    }
-
     func testFoldedDuoArtworkLeavesRoomForTheOverview() {
         // The folded cover screen is 678pt tall; the title block, Play and
         // the actions need about 290pt under the artwork.
@@ -100,6 +94,16 @@ final class PhoneDetailCenteredColumnTests: XCTestCase {
         XCTAssertLessThanOrEqual(PhoneDetailHeroLayout.foldedDuoArtworkHeight(fullHeight: full, style: .backdrop), 340)
         // A page that already asked for shorter artwork keeps it.
         XCTAssertEqual(PhoneDetailHeroLayout.foldedDuoArtworkHeight(fullHeight: 250, style: .backdrop), 250)
+    }
+
+    /// Tent Mode leaves 432pt above the home indicator; the title block and
+    /// Play need about 145pt under the artwork.
+    func testDuoCoverLandscapeKeepsPlayOnTheFirstScreen() {
+        let full = PhoneDetailHeroLayout.compactArtworkHeight(forWidth: 594)
+        let artwork = PhoneDetailHeroLayout.foldedDuoArtworkHeight(
+            fullHeight: full, style: .backdrop, verticalSizeClass: .compact
+        )
+        XCTAssertLessThanOrEqual(artwork + 145, 432)
     }
 
     /// A book cover stands above its title; the shorter band would overlap them.

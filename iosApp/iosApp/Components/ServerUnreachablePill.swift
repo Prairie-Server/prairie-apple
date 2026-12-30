@@ -14,16 +14,18 @@ struct ServerUnreachablePill: View {
                 .prairieScaledFont(size: 12, weight: .semibold, relativeTo: .caption)
                 .foregroundStyle(Color.prairieOnSurface)
 
-            Text(ConnectionMonitor.shared.isDeviceOnline
-                ? "Can't reach server — showing cached content"
-                : "You're offline — showing cached content")
+            Text(message)
                 .font(.prairieCaption)
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.prairieOnSurface)
         }
         .statusPillChrome()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Can't reach the server. Showing cached content.")
+        .accessibilityLabel(Text(message))
+    }
+
+    private var message: LocalizedStringResource {
+        ConnectionMonitor.shared.isDeviceOnline ? .shellCachedPillServerDown : .shellCachedPillOffline
     }
 }
 
