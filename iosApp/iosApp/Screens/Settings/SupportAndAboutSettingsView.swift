@@ -9,8 +9,9 @@ struct SupportAndAboutSettingsView: View {
     let profile: UserProfile?
     #endif
 
+    let updateStatus: AppUpdateStatus
+
     @Environment(\.locale) private var locale
-    @State private var updateStatus: AppUpdateStatus = .checking
     #if os(iOS)
     @State private var pendingModeChange: Task<Void, Never>?
     @State private var pendingAlwaysDestination: DiagnosticsDestinationChoice?
@@ -390,7 +391,6 @@ struct SupportAndAboutSettingsView: View {
             }
             .buttonStyle(.plain)
         }
-        .task { updateStatus = await AppUpdateChecker.check() }
     }
 
     private func aboutLinkRow(title: LocalizedStringResource, systemImage: String) -> some View {

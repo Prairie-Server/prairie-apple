@@ -107,6 +107,16 @@ DEFAULT_EXCLUDES=(
   # Bonjour/UDP discovery and identity probes (network I/O only), like
   # LAN/FramedJSONSession.
   "/Networking/ServerDiscovery.swift"
+  # Prairie Direct bundle client and its speed-test types: need the signed
+  # PrairieDirect runtime; upstream's DirectConnections*Tests run in the app
+  # bundle (see project.yml), not in this host.
+  "/Networking/DirectConnections/"
+  # Household profile edit requests: a live-network client extension like the
+  # other APIv2Client+*.
+  "/Networking/APIv2/APIv2Client+HouseholdProfiles.swift"
+  # Recovery rest timer (30 s Task.sleep default), covered by
+  # RecoveryRefreshTests in the app-level ConnectionMonitorProbeTests.
+  "/Networking/RecoveryRefresh.swift"
 )
 
 if [[ "${XCCOV_NO_EXCLUDES:-}" == "1" ]]; then

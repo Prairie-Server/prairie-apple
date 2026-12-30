@@ -76,9 +76,7 @@ final class NetworkingBoxSetGateFillTests: XCTestCase {
         XCTAssertEqual(boxSet(played: 0, first: 0, last: 0).yearsText, nil, "zero years read as absent")
         XCTAssertNil(boxSet(played: 0, first: nil, last: nil).yearsText)
 
-        XCTAssertEqual(CatalogBoxSet.filmCount(1), "1 film")
-        XCTAssertEqual(CatalogBoxSet.filmCount(5), "5 films")
-        XCTAssertEqual(boxSet(played: 0, count: 3).filmCountText, "3 films")
+        XCTAssertEqual(boxSet(played: 0, count: 3).filmCountText(), "3 films")
     }
 
     func testBoxSetProgressCaptionAndAccessibilityLabel() throws {

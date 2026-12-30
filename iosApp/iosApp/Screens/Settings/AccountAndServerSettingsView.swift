@@ -7,6 +7,7 @@ import SwiftUI
 struct AccountAndServerSettingsView: View {
     let viewModel: SettingsViewModel
     let accountSignIn: AccountSignInModel
+    let quickConnectDestination: AnyView
     var originScene: AccountAlertScene = .main
     let onSwitchProfile: () -> Void
 
@@ -137,7 +138,7 @@ struct AccountAndServerSettingsView: View {
                 subtitle: .verbatim("Sign in another device with its on-screen code"),
                 systemImage: "qrcode.viewfinder"
             ) {
-                QuickConnectView()
+                quickConnectDestination
             }
             .accessibilityIdentifier("settings-quick-connect")
 

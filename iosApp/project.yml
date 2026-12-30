@@ -440,7 +440,7 @@ targets:
           - ServerIdentityResolver.swift
           - RequestsFeatureStore.swift
           - SessionConfiguration.swift
-          - PrairieLiveTVFeatureStore.swift
+          - LiveTVFeatureStore.swift
           - LAN/FramedJSONSession.swift
       - path: iosApp/Shared/SharedStorage.swift
       - path: iosApp/Shared/KeychainAudience.swift
@@ -512,6 +512,8 @@ targets:
       - path: iosApp/Shared/InsecureRedirectGuard.swift
       # PlaybackProtocolV3Models sends the buffering-quality mode and plan summary.
       - path: iosApp/Screens/Player/BufferingQualityMode.swift
+      # DirectSpeedTestReading is built from a BandwidthProbeMeter.Measurement.
+      - path: iosApp/Screens/Player/BandwidthProbe.swift
       - path: iosApp/Screens/Player/BufferingQualityController.swift
       - path: iosApp/Screens/Player/PlayerPromptClock.swift
       # TrackSelectionPersistence identifies untagged subtitle picks.
@@ -538,6 +540,9 @@ targets:
       # (macOS-capable); their upstream suites run in PrairieNetworkingTests.
       - package: Nuke
         product: Nuke
+      # Networking/DirectConnections imports PrairieDirect.
+      - package: PrairieDirect
+        product: PrairieDirect
     settings:
       base:
         # Product/module must be `Prairie` so shared `@testable import Prairie`

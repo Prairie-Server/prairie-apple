@@ -561,7 +561,8 @@ struct TVSettingsView: View {
                 detailFocus: $detailFocus,
                 presentPrivacyPolicy: { modal = .privacyPolicy },
                 presentAcknowledgements: { modal = .acknowledgements },
-                presentSourceCode: { modal = .sourceCode }
+                presentSourceCode: { modal = .sourceCode },
+                updateStatus: viewModel.appUpdateStatus
             )
         }
     }

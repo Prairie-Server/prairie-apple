@@ -280,11 +280,12 @@ struct MacSettingsSceneView: View {
             AccountAndServerSettingsView(
                 viewModel: viewModel,
                 accountSignIn: accountSignIn,
+                quickConnectDestination: AnyView(QuickConnectView()),
                 originScene: scene,
                 onSwitchProfile: switchProfile
             )
         case .supportAbout:
-            SupportAndAboutSettingsView()
+            SupportAndAboutSettingsView(updateStatus: viewModel.appUpdateStatus)
         }
     }
 

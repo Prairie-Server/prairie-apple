@@ -404,12 +404,14 @@ struct IOSSettingsOverview: View {
             AccountAndServerSettingsView(
                 viewModel: viewModel,
                 accountSignIn: accountSignIn,
+                quickConnectDestination: AnyView(QuickConnectView()),
                 onSwitchProfile: switchProfile
             )
         case .supportAbout:
             SupportAndAboutSettingsView(
                 diagnosticsModel: diagnosticsModel,
-                profile: viewModel.activeProfile
+                profile: viewModel.activeProfile,
+                updateStatus: viewModel.appUpdateStatus
             )
         }
     }

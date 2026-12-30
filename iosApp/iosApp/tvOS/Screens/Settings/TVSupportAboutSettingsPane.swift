@@ -9,11 +9,11 @@ struct TVSupportAboutSettingsPane: View {
     let presentPrivacyPolicy: () -> Void
     let presentAcknowledgements: () -> Void
     let presentSourceCode: () -> Void
+    let updateStatus: AppUpdateStatus
 
     @State private var showConsentPicker = false
     @State private var showDestinationPicker = false
     @State private var selectedReport: PendingReport?
-    @State private var updateStatus: AppUpdateStatus = .checking
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -24,7 +24,6 @@ struct TVSupportAboutSettingsPane: View {
 
             aboutSection
         }
-        .task { updateStatus = await AppUpdateChecker.check() }
         .fullScreenCover(isPresented: $showConsentPicker) {
             TVDiagnosticsConsentScreen(model: diagnosticsModel)
         }
