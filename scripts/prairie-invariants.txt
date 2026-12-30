@@ -22,7 +22,7 @@ iosApp/iosApp/Networking/PrairieAPI+LiveTV.swift	1	func liveTVChannels\(	channel
 iosApp/iosApp/Networking/PrairieAPI+LiveTV.swift	1	func startLiveTVSession\(	live tuner session start
 iosApp/iosApp/Networking/PrairieAPI+LiveTV.swift	1	func heartbeatLiveTVSession\(	tuner heartbeat; server reclaims idle sessions after 90 s
 iosApp/iosApp/Networking/PrairieAPI+LiveTV.swift	1	func scheduleLiveTVRecording\(	DVR scheduling (#10)
-iosApp/iosApp/Networking/LiveTVFeatureStore.swift	1	final class LiveTVFeatureStore	Live TV availability gate
+iosApp/iosApp/Networking/LiveTVFeatureStore.swift	1	final class PrairieLiveTVFeatureStore	Live TV availability gate
 iosApp/iosApp/Navigation/TabRouter.swift	1	case liveTV	iOS Live TV tab id
 iosApp/iosApp/ContentView.swift	1	LiveTVFeatureStore\.shared\.isEnabled	iOS Live TV tab appears when channels exist
 iosApp/iosApp/ContentView.swift	2	LiveTVFeatureStore\.shared\.refresh\(\)	Live TV probe on launch and foreground
@@ -38,7 +38,7 @@ iosApp/iosApp/Screens/LiveTV/LiveTVPlayerView.swift	1	heartbeatLiveTVSession\(	k
 iosApp/iosApp/Screens/LiveTV/LiveTVChannelListView.swift	1	livetv-tab-	Guide / Channels / My recordings tabs (#26)
 
 # --- Stats for nerds (upstream panel + Prairie wiring).
-iosApp/iosApp/Screens/Player/tvOS/TVPlayerInfoHUD.swift	1	PlaybackStatsPanel\(	tvOS Info HUD stats pane
+iosApp/iosApp/Screens/Player/tvOS/TVPlayerHUDInfoPanes.swift	1	PlaybackStatsPanel\(	tvOS Info HUD stats pane
 iosApp/iosApp/Screens/Player/iOS/MobilePlayerControls.swift	1	MobilePlaybackStatsOverlay\(	iOS stats overlay
 iosApp/iosApp/Screens/Player/PlayerViewModel.swift	1	AetherPlaybackStatsProjection\.make\(	stats refresh from Aether
 iosApp/iosApp/Screens/Player/PlaybackDiagnostics.swift	1	struct PlaybackEventLog	on-device player event ring buffer (smarttv #116 parity)
