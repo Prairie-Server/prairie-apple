@@ -108,6 +108,8 @@ final class CatalogV2Tests: XCTestCase {
         return (APIv2Client(http: http, tokenStore: tokens, isUpdateRequired: { updateRequired }), tokens)
     }
 
+    // The networking CI host does not compile iosApp/LiveTV.
+#if !PRAIRIE_NETWORKING_HOST
     func testLineupPreservesChannelModesAcrossPageBoundaries() async throws {
         let (api, _) = try await client()
         stub.sequence([
@@ -118,6 +120,7 @@ final class CatalogV2Tests: XCTestCase {
         XCTAssertEqual(list.items.map(\.id), ["a", "b", "c", "d"])
         XCTAssertEqual(list.items.map(\.isLive), [false, true, true, false])
     }
+#endif
 
     // MARK: Ownership fences
 
