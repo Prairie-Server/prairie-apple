@@ -156,7 +156,9 @@ struct LiveTVClientCapabilities: Encodable, Equatable {
             codecsAudio: ["aac", "ac3", "eac3"],
             audioPassthroughCodecs: [],
             maxAudioChannels: 6,
-            maxResolution: AppleDecodeCapabilities.maxResolutionToken
+            maxResolution: AppleDecodeCapabilities.streamingMaxResolutionToken(
+                for: AppleDecodeCapabilities.streamingVideoCapabilityMode
+            )
         )
     }
 }
