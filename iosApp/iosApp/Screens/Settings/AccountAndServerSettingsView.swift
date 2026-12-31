@@ -1,0 +1,160 @@
+#if !os(tvOS)
+import SwiftUI
+
+/// Unified Account & Server screen for iOS, iPadOS, and macOS:
+/// Active server card, Servers & accounts, iOS Sign in a TV or device,
+/// and server-gated External sign-in.
+struct AccountAndServerSettingsView: View {
+    let viewModel: SettingsViewModel
+    let accountSignIn: AccountSignInModel
+    let quickConnectDestination: AnyView
+    var originScene: AccountAlertScene = .main
+    let onSwitchProfile: () -> Void
+
+    @Environment(AppRouter.self) private var router
+    @Environment(\.locale) private var locale
+    #if os(iOS)
+    @State private var showsSignInTV = false
+    #endif
+
+    var body: some View {
+        let _ = locale
+        TheatreGlassScrollPage {
+            activeServerCard
+            managementSection
+        }
+        .settingsPage(title: .settingsCategoryAccountServer)
+        .prairieNavigationTitleDisplayMode(.inline)
+        .prairieToolbarColorSchemeDark()
+        .task { await accountSignIn.load() }
+        #if os(iOS)
+        .sheet(isPresented: $showsSignInTV) {
+            SignInTVView(onAddAccount: { server, link, choosingAccount in
+                showsSignInTV = false
+                router.addAccount(forTVApproval: link, on: server, choosingAccount: choosingAccount)
+            }, onClose: { showsSignInTV = false })
+        }
+        #endif
+    }
+
+    private var activeServerCard: some View {
+        TheatreGlassSection {
+            HStack(spacing: 13) {
+                ProfileAvatarView(
+                    avatar: viewModel.activeProfile?.avatarEmoji,
+                    imageUrl: viewModel.activeProfile?.avatarImageUrl,
+                    name: viewModel.displayName,
+                    size: 46
+                )
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
+                        Text(viewModel.displayName)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.prairieSettingsTextPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if viewModel.userInfo?.isAdmin == true {
+                            Text(.settingsAccountAdmin)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Color.prairieSettingsTextSecondary)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.white.opacity(0.085), in: Capsule())
+                        }
+                    }
+
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(Color.prairieSwitchOn)
+                            .frame(width: 7, height: 7)
+                            .shadow(color: Color.prairieSwitchOn.opacity(0.55), radius: 4)
+                            .accessibilityHidden(true)
+
+                        Text(verbatim: viewModel.serverDisplayName)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.prairieSettingsTextSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if !viewModel.serverUrl.isEmpty, viewModel.serverDisplayName != viewModel.serverUrl {
+                        Text(verbatim: viewModel.serverUrl)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.prairieSettingsTextTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .truncationMode(.middle)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                Button(action: onSwitchProfile) {
+                    Label(.menuSwitchProfile, systemImage: "person.2")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.prairieSettingsTextPrimary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                        }
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+        }
+    }
+
+    private var managementSection: some View {
+        TheatreGlassSection {
+            TheatreGlassNavigationRow(
+                title: .accountsTitle,
+                systemImage: "person.2.fill",
+                value: .verbatim(viewModel.serverDisplayName)
+            ) {
+                AccountsSettingsView(originScene: originScene)
+            }
+
+            #if os(iOS)
+            TheatreGlassDivider()
+
+            TheatreGlassActionRow(
+                title: .signInTvSettingsLabel,
+                systemImage: "tv",
+                showsChevron: true
+            ) {
+                showsSignInTV = true
+            }
+            #endif
+
+            // Prairie: approve a sign-in code shown on a TV, Roku, Smart TV or
+            // the web login screen (`QuickConnectView`).
+            TheatreGlassDivider()
+
+            TheatreGlassNavigationRow(
+                title: .verbatim("Quick Connect"),
+                subtitle: .verbatim("Sign in another device with its on-screen code"),
+                systemImage: "qrcode.viewfinder"
+            ) {
+                quickConnectDestination
+            }
+            .accessibilityIdentifier("settings-quick-connect")
+
+            if accountSignIn.showsEntry {
+                TheatreGlassDivider()
+
+                TheatreGlassNavigationRow(
+                    title: .settingsSignInTitle,
+                    systemImage: "person.badge.key.fill",
+                    value: accountSignIn.identities.first.map { .verbatim($0.providerName) }
+                ) {
+                    AccountSignInView(model: accountSignIn)
+                }
+                .accessibilityIdentifier("settings.accountSignIn")
+            }
+        }
+    }
+}
+#endif

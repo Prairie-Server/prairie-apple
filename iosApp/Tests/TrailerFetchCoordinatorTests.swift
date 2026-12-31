@@ -108,31 +108,6 @@ final class TrailerFetchCoordinatorTests: XCTestCase {
         XCTAssertTrue(finished, "polling continued after .found")
     }
 
-    func testTheFoundCallbackReceivesTheDetailTheTrailersWereObservedIn() async {
-        // The owner applies this payload directly. Re-fetching instead would
-        // let a transient failure leave the page on the old detail after the
-        // run has already reported success and cleared its status.
-        let script = Script()
-        script.details = { index in
-            index >= 1 ? trailerTestDetail(videoKeys: ["k1", "k2"]) : trailerTestDetail()
-        }
-
-        let coordinator = makeCoordinator(script)
-        coordinator.start(baseline: trailerTestDetail()) { found in
-            script.foundCallbackCount += 1
-            script.foundDetails.append(found)
-        }
-
-        let reached = await eventually { coordinator.phase == .found }
-        XCTAssertTrue(reached, "expected .found, got \(coordinator.phase)")
-        XCTAssertEqual(script.foundDetails.count, 1)
-        XCTAssertEqual(
-            TrailerRail.supportedVideos(script.foundDetails.first?.videos).count,
-            2,
-            "the callback must receive the payload the trailers were seen in"
-        )
-    }
-
     func testANewLocalExtraCountsAsFoundEvenWithoutRemoteVideos() async {
         // A scanner-discovered extra that wasn't there when the user tapped
         // is a real result; one that was already there is not.
@@ -170,8 +145,8 @@ final class TrailerFetchCoordinatorTests: XCTestCase {
         let coordinator = makeCoordinator(script, settledPollCount: 2)
         coordinator.start(baseline: trailerTestDetail(videoKeys: ["k1", "k2"]))
 
-        let reached = await eventually { coordinator.phase == .exhausted }
-        XCTAssertTrue(reached, "expected .exhausted, got \(coordinator.phase)")
+        let reached = await eventually { coordinator.phase == .nothingNew }
+        XCTAssertTrue(reached, "expected .nothingNew, got \(coordinator.phase)")
     }
 
     func testANewVideoOnTopOfANonEmptyBaselineCountsAsFound() async {
@@ -270,8 +245,8 @@ final class TrailerFetchCoordinatorTests: XCTestCase {
         let coordinator = makeCoordinator(script, settledPollCount: 2)
         coordinator.start(baseline: trailerTestDetail(videoKeys: ["k1", "k2"]))
 
-        let reached = await eventually { coordinator.phase == .exhausted }
-        XCTAssertTrue(reached, "expected .exhausted, got \(coordinator.phase)")
+        let reached = await eventually { coordinator.phase == .nothingNew }
+        XCTAssertTrue(reached, "expected .nothingNew, got \(coordinator.phase)")
     }
 
     func testShrinkingToASubsetOfTheBaselineIsNotAFind() async {
@@ -283,67 +258,8 @@ final class TrailerFetchCoordinatorTests: XCTestCase {
         let coordinator = makeCoordinator(script, settledPollCount: 2)
         coordinator.start(baseline: trailerTestDetail(videoKeys: ["k1", "k2"]))
 
-        let reached = await eventually { coordinator.phase == .exhausted }
-        XCTAssertTrue(reached, "expected .exhausted, got \(coordinator.phase)")
-    }
-
-    // MARK: - Platform trailer visibility
-
-    func testRemoteOnlyGrowthIsNotAFindWhenRemoteCardsCannotBeShown() async {
-        // tvOS without the YouTube app: the rail drops every remote card, so
-        // reporting .found would clear the status over an unchanged rail.
-        let script = Script()
-        script.details = { _ in trailerTestDetail(videoKeys: ["k1"]) }
-
-        let coordinator = makeCoordinator(script, settledPollCount: 100)
-        coordinator.start(
-            baseline: trailerTestDetail(),
-            remoteVideosDisplayable: false
-        ) { found in
-            script.foundCallbackCount += 1
-            script.foundDetails.append(found)
-        }
-
-        let reached = await eventually { coordinator.phase == .foundUnplayable }
-        XCTAssertTrue(reached, "expected .foundUnplayable, got \(coordinator.phase)")
-        XCTAssertEqual(script.foundCallbackCount, 0, "nothing renderable arrived")
-        XCTAssertNotNil(coordinator.statusMessage)
-        XCTAssertFalse(coordinator.isFetching)
-    }
-
-    func testNewExtrasStillCountWhenRemoteCardsCannotBeShown() async {
-        // Local extras play natively on every platform, YouTube app or not.
-        let script = Script()
-        script.details = { _ in trailerTestDetail(videoKeys: ["k1"], extraIds: ["extra:1"]) }
-
-        let coordinator = makeCoordinator(script, settledPollCount: 100)
-        coordinator.start(
-            baseline: trailerTestDetail(),
-            remoteVideosDisplayable: false
-        ) { found in
-            script.foundCallbackCount += 1
-            script.foundDetails.append(found)
-        }
-
-        let reached = await eventually { coordinator.phase == .found }
-        XCTAssertTrue(reached, "expected .found, got \(coordinator.phase)")
-        XCTAssertEqual(script.foundCallbackCount, 1)
-    }
-
-    func testHiddenRemoteVideosDoNotBlockAQuietExhaustion() async {
-        // Nothing new at all, on a platform that hides remotes: still the
-        // ordinary "No trailers found" ending, not the unplayable one.
-        let script = Script()
-        script.details = { _ in trailerTestDetail(videoKeys: ["k1"]) }
-
-        let coordinator = makeCoordinator(script, settledPollCount: 2)
-        coordinator.start(
-            baseline: trailerTestDetail(videoKeys: ["k1"]),
-            remoteVideosDisplayable: false
-        )
-
-        let reached = await eventually { coordinator.phase == .exhausted }
-        XCTAssertTrue(reached, "expected .exhausted, got \(coordinator.phase)")
+        let reached = await eventually { coordinator.phase == .nothingNew }
+        XCTAssertTrue(reached, "expected .nothingNew, got \(coordinator.phase)")
     }
 
     // MARK: - Cooldown / disabled
@@ -358,20 +274,37 @@ final class TrailerFetchCoordinatorTests: XCTestCase {
 
         let reached = await eventually { coordinator.phase == .cooldown(next) }
         XCTAssertTrue(reached, "expected .cooldown, got \(coordinator.phase)")
-        XCTAssertEqual(script.detailFetchCount, 0, "cooldown must not poll")
+        XCTAssertEqual(script.detailFetchCount, 1, "cooldown reads the item once and must not poll")
         XCTAssertNotNil(coordinator.statusMessage)
         XCTAssertFalse(coordinator.isFetching)
     }
 
-    func testCooldownWithoutATimestampStillResolves() async {
+    func testCooldownOnATitleWithTrailersSaysNothingNew() async {
         let script = Script()
-        script.response = TrailerRefreshResponse(status: "cooldown", nextAllowedAt: nil)
+        script.response = TrailerRefreshResponse(status: "cooldown", nextAllowedAt: .now)
+        script.details = { _ in trailerTestDetail(videoKeys: ["k1"]) }
 
         let coordinator = makeCoordinator(script)
-        coordinator.start(baseline: trailerTestDetail())
+        coordinator.start(baseline: trailerTestDetail(videoKeys: ["k1"]))
 
-        let reached = await eventually { coordinator.phase == .cooldown(nil) }
-        XCTAssertTrue(reached, "expected .cooldown(nil), got \(coordinator.phase)")
+        let reached = await eventually { coordinator.phase == .nothingNew }
+        XCTAssertTrue(reached, "expected .nothingNew, got \(coordinator.phase)")
+    }
+
+    func testCooldownShowsTrailersAnEarlierCheckFound() async {
+        // Someone else's check stored trailers after this page loaded.
+        let script = Script()
+        script.response = TrailerRefreshResponse(status: "cooldown", nextAllowedAt: .now)
+        script.details = { _ in trailerTestDetail(videoKeys: ["k1"]) }
+
+        let coordinator = makeCoordinator(script)
+        coordinator.start(baseline: trailerTestDetail()) { found in
+            script.foundDetails.append(found)
+        }
+
+        let reached = await eventually { coordinator.phase == .found }
+        XCTAssertTrue(reached, "expected .found, got \(coordinator.phase)")
+        XCTAssertEqual(script.foundDetails.count, 1)
     }
 
     func testDisabledResolvesImmediatelyWithoutPolling() async {
@@ -709,7 +642,7 @@ final class TrailerFetchCoordinatorTests: XCTestCase {
         coordinator.stop()
         coordinator.resumeIfInterrupted()
         XCTAssertEqual(coordinator.phase, .idle)
-        XCTAssertEqual(script.detailFetchCount, 0, "a resolved run must not start polling")
+        XCTAssertFalse(coordinator.hasActiveRun, "a resolved run must not start polling")
     }
 
     // MARK: - Resume after interruption
@@ -794,8 +727,8 @@ final class TrailerFetchCoordinatorTests: XCTestCase {
         coordinator.stop()
         coordinator.resumeIfInterrupted()
 
-        let reached = await eventually { coordinator.phase == .exhausted }
-        XCTAssertTrue(reached, "expected .exhausted, got \(coordinator.phase)")
+        let reached = await eventually { coordinator.phase == .nothingNew }
+        XCTAssertTrue(reached, "expected .nothingNew, got \(coordinator.phase)")
         XCTAssertEqual(script.requestCount, 1)
     }
 
@@ -859,14 +792,13 @@ final class TrailerFetchCoordinatorTests: XCTestCase {
 
     // MARK: - Display copy
 
-    func testStatusMessageCoversEveryPhase() {
+    func testAMessageAndSpinnerShowWhileTheRequestRuns() {
         let script = Script()
         let coordinator = makeCoordinator(script)
 
         XCTAssertNil(coordinator.statusMessage)
         XCTAssertFalse(coordinator.isFetching)
 
-        script.response = TrailerRefreshResponse(status: "queued", nextAllowedAt: nil)
         coordinator.start(baseline: trailerTestDetail())
         XCTAssertNotNil(coordinator.statusMessage)
         XCTAssertTrue(coordinator.isFetching)

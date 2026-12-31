@@ -101,6 +101,7 @@ enum PrairieControlRokuLaunch {
         if let ffmpegIndex = subtitle, ffmpegIndex >= 0 {
             subtitle = version.flatMap {
                 ApplePlaybackV3PlanAdapter.serverCombinedSubtitleIndex(ffmpegStreamIndex: ffmpegIndex, in: $0)
+                    ?? ApplePlaybackV3PlanAdapter.serverCombinedSubtitleIndex(externalSelectionIndex: ffmpegIndex, in: $0)
             }
         }
         return PrairieControlPlaybackRequest(
@@ -128,24 +129,16 @@ struct PrairieControlArtworkSlot: Equatable, Sendable {
         return settings.hidesImage(for: watchState, isEpisodeStill: isEpisodeStill)
     }
 
-    /// Foreground artwork for the full-screen TV remote: episodes prefer their
-    /// 16:9 backdrop (matching Continue Watching and Next Up) and fall back to
-    /// the episode still; movies and other items keep their poster and fall
-    /// back to the backdrop.
-    static func remoteForeground(
-        poster: PrairieControlArtworkSlot?,
-        backdrop: PrairieControlArtworkSlot?
-    ) -> PrairieControlArtworkSlot? {
-        if backdrop?.isEpisode == true || poster?.isEpisode == true {
-            return backdrop ?? poster
-        }
-        return poster ?? backdrop
-    }
+    /// Portrait art for an episode: the series poster, never its 16:9 still.
+    var isEpisodePoster: Bool { isEpisode && isEpisodeStill == false }
 }
 
 /// Resolved foreground/background artwork and natural display aspect ratio for
 /// the full-screen TV remote, combining any in-flight `PrairieControlPendingLaunch`
 /// with the asynchronously resolved `PrairieControlArtworkResolver` slots.
+/// Episodes show the series poster over the blurred series backdrop, and fall
+/// back to the backdrop, then the still. Other items keep their own poster and
+/// fall back to the backdrop.
 struct PrairieControlRemoteArtworkSelection: Equatable, Sendable {
     let background: PrairieControlArtworkSlot?
     let foreground: PrairieControlArtworkSlot?
@@ -160,6 +153,7 @@ struct PrairieControlRemoteArtworkSelection: Equatable, Sendable {
         pending: PrairieControlPendingLaunch?,
         resolvedPoster: PrairieControlArtworkSlot?,
         resolvedBackdrop: PrairieControlArtworkSlot?,
+        resolvedTilePoster: PrairieControlArtworkSlot?,
         resolvedAspectRatio: Double,
         resolvedMatchesContent: Bool
     ) -> PrairieControlRemoteArtworkSelection {
@@ -192,6 +186,17 @@ struct PrairieControlRemoteArtworkSelection: Equatable, Sendable {
             }
 
         let background = backdrop?.slot ?? poster?.slot
+        let episodePoster = [pending?.tilePosterSlot, resolvedMatchesContent ? resolvedTilePoster : nil]
+            .compactMap { $0 }
+            .first(where: \.isEpisodePoster)
+        if let episodePoster {
+            return PrairieControlRemoteArtworkSelection(
+                background: background ?? episodePoster,
+                foreground: episodePoster,
+                foregroundAspectRatio: 2.0 / 3.0
+            )
+        }
+
         let selectedForeground: (slot: PrairieControlArtworkSlot, source: Source, isBackdrop: Bool)?
         if backdrop?.slot.isEpisode == true || poster?.slot.isEpisode == true {
             if let backdrop {
@@ -271,6 +276,7 @@ struct PrairieControlPendingLaunch: Equatable, Sendable {
     /// The `contentId` on screen before this launch started, used to ignore
     /// stale ticks from the outgoing title while the switch is in flight.
     let replacingContentId: String?
+    var replacingSessionId: String?
     var phase: Phase
     /// True once the TV has emitted a loading state for the incoming title,
     /// distinguishing a same-title reload from stale pre-launch ticks.
@@ -479,6 +485,8 @@ enum PrairieControlLaunchTransition {
                 updated.hasSeenTargetLoading = true
                 return updated
             }
+            if isSameItemReload, let outgoing = pending.replacingSessionId,
+               let incoming = state.sessionId, incoming != outgoing { return nil }
             if isSameItemReload && !updated.hasSeenTargetLoading {
                 // Ignore stale pre-launch ticks from the title being restarted
                 // until the TV acknowledges the reload with a loading frame.
@@ -543,6 +551,93 @@ struct PrairieControlResumeTokens {
     mutating func store(_ token: String?, tvId: String, serverId: String, profileId: String) {
         guard let token, !token.isEmpty else { return }
         entries[tvId] = Entry(serverId: serverId, profileId: profileId, token: token)
+    }
+}
+
+extension PrairieControlContextAction {
+    /// Nil for an action this build does not know.
+    var label: LocalizedStringResource? {
+        switch name {
+        case "skip_intro": .introSkipPillSkip
+        case "skip_recap": .markerSkipRecap
+        case "skip_credits": .markerSkipCredits
+        case "keep_watching": .upNextKeepWatching
+        case "play_next": .upNextPlayNow
+        default: nil
+        }
+    }
+}
+
+/// Receipt ids belong to one connection. A late refusal can undo only the
+/// matching request, and a consumed pill stays gone through queued TV ticks.
+struct PrairieControlCommandTracker {
+    struct Pending {
+        let id: String
+        let name: PrairieControlCommand.Name
+        let action: String?
+        let launchId: UUID?
+    }
+
+    private var pending: [Pending] = []
+    private var consumed = Set<String>()
+    private var offered: [PrairieControlContextAction]?
+    private var revision: Int64?
+
+    mutating func accept(revision incoming: Int64?) -> Bool {
+        guard let incoming else { return true }
+        if let revision, incoming <= revision { return false }
+        revision = incoming
+        return true
+    }
+
+    mutating func consume(action: String) -> Bool {
+        consumed.insert(action).inserted
+    }
+
+    var availableActions: [PrairieControlContextAction]? {
+        offered?.filter { !consumed.contains($0.id) }
+    }
+
+    /// Keeps one of each action this build knows. A TV offers two at a time,
+    /// and the remote draws a button for each.
+    mutating func reconcile(_ inbound: [PrairieControlContextAction]?) -> [PrairieControlContextAction]? {
+        let actions = inbound?.reduce(into: [PrairieControlContextAction]()) { kept, action in
+            guard action.label != nil, !kept.contains(where: { $0.id == action.id || $0.name == action.name }) else { return }
+            kept.append(action)
+        }
+        offered = actions
+        consumed.formIntersection(actions?.map(\.id) ?? [])
+        pending.removeAll { item in
+            guard let action = item.action, item.launchId == nil else { return false }
+            return !consumed.contains(action)
+        }
+        return availableActions
+    }
+
+    mutating func resetPlayback() {
+        pending.removeAll()
+        consumed.removeAll()
+        offered = nil
+    }
+
+    mutating func tag(_ command: inout PrairieControlCommand, session: String?, launchId: UUID? = nil) {
+        let id = UUID().uuidString
+        command.commandId = id
+        command.sessionId = session
+        let name = command.name
+        let action = name == .contextAction ? command.value : nil
+        pending.removeAll { prior in
+            if name == .play || name == .pause { return prior.name == .play || prior.name == .pause }
+            return prior.name == name && prior.action == action
+        }
+        pending.append(Pending(id: id, name: name, action: action, launchId: launchId))
+    }
+
+    mutating func take(_ id: String, accepted: Bool = true) -> Pending? {
+        guard let index = pending.firstIndex(where: { $0.id == id }) else { return nil }
+        let command = pending.remove(at: index)
+        if !accepted, let action = command.action { consumed.remove(action) }
+        return command
     }
 }
 #endif

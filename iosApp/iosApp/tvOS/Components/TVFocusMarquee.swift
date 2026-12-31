@@ -682,14 +682,20 @@ struct TVMarqueeEnrichment: Equatable {
 /// Focused-card → marquee state shared by the tvOS Home and library
 /// Browse landings. Rows report card focus immediately; the marquee text
 /// and cached metadata follow on the same frame, while the backdrop swaps
-/// only after focus has rested 150 ms (§4.2), so scrubbing across a row
-/// never flashes intermediate backdrops. While focus is in chrome the last
+/// after focus rests (320 ms on Apple TV HD, 150 ms elsewhere).
+/// While focus is in chrome the last
 /// previewed item is retained — rows never report focus loss, only focus
 /// gain.
 @Observable
 @MainActor
 final class TVFocusMarqueeModel {
     let libraryId: Int?
+
+    /// Let the HD finish the visible scroll before fetching the next hero.
+    /// Text and cached metadata still follow the remote immediately.
+    static let artworkRestMilliseconds = AppleDecodeCapabilities.isAppleTVHD
+        ? PrairieTheme.Skyline.marqueeBackdropHoldCapMilliseconds
+        : PrairieTheme.Skyline.marqueeRestDebounceMilliseconds
 
     init(libraryId: Int? = nil) {
         self.libraryId = libraryId
@@ -720,8 +726,7 @@ final class TVFocusMarqueeModel {
                 thumbhash: content.backdropThumbhash
             ),
             fallback: fallbackArtwork(for: content),
-            prefersEnrichedBackdrop: (content.isEpisode && !content.backdropIsSeriesArtwork)
-                || content.backdropUrl?.isEmpty != false,
+            prefersEnrichedBackdrop: content.isEpisode && !content.backdropIsSeriesArtwork,
             canLoadEnrichment: content.contentId != nil,
             enrichmentState: enrichmentState,
             enrichedBackdrop: TVHeroArtwork(
@@ -770,7 +775,7 @@ final class TVFocusMarqueeModel {
     private var pendingNeighborBackdropURLs: [String] = []
     /// The content whose backdrop may be shown. `nil` while a previewed
     /// selection has not rested yet, so enrichment landing early cannot
-    /// swap the backdrop ahead of the 150 ms gate.
+    /// swap the backdrop before focus rests.
     private var backdropContentID: String?
     /// False while the feed is offscreen; every entry point is a no-op then.
     private var isActive = true
@@ -836,11 +841,8 @@ final class TVFocusMarqueeModel {
     }
 
     /// Keep foreground information responsive while rapid focus movement
-    /// leaves the existing backdrop still. Only a rested selection (150 ms,
-    /// §4.2) replaces the large composited image and starts its palette
-    /// work — the same gate Android uses, so a roll across a row never
-    /// flashes intermediate backdrops while a single click still lands the
-    /// new art well under half a second.
+    /// leaves the existing backdrop still. A rested selection replaces
+    /// the large composited image and starts sampling its palette.
     ///
     /// `neighborBackdropURLs` are the backdrops of the cards on either side
     /// of the candidate in its row. Once the candidate rests their bytes are
@@ -866,7 +868,7 @@ final class TVFocusMarqueeModel {
         }
         loadEnrichment(for: candidate, deferNetwork: true)
         backdropTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(PrairieTheme.Skyline.marqueeRestDebounceMilliseconds))
+            try? await Task.sleep(for: .milliseconds(Self.artworkRestMilliseconds))
             guard !Task.isCancelled, let self,
                   self.isActive, let content = self.content,
                   content.id == candidate.id else { return }
@@ -950,6 +952,9 @@ final class TVFocusMarqueeModel {
     /// Hold backdrop swaps while `deferred` is true; the latest pending swap
     /// applies as soon as the hold is released.
     func setBackdropDeferred(_ deferred: Bool) {
+        // On the HD both axes use the same rest timer. A row change must
+        // not bypass it and start a decode and hierarchy fetch mid-scroll.
+        guard !AppleDecodeCapabilities.isAppleTVHD else { return }
         guard isBackdropDeferred != deferred else { return }
         isBackdropDeferred = deferred
         if deferred {
@@ -1001,7 +1006,7 @@ final class TVFocusMarqueeModel {
         }
         if let artwork = resolvedArtwork {
             displayedArtwork = artwork
-            sampleTintIfNeeded(for: artwork.url)
+            sampleTintIfNeeded(for: artwork)
         } else if enrichmentState.permitsFallback {
             displayedArtwork = nil
             tints = .flat(.prairieBackground)
@@ -1031,7 +1036,7 @@ final class TVFocusMarqueeModel {
 
     private static func waitForEnrichmentRest(_ deferred: Bool) async -> Bool {
         if deferred {
-            try? await Task.sleep(for: .milliseconds(PrairieTheme.Skyline.marqueeRestDebounceMilliseconds))
+            try? await Task.sleep(for: .milliseconds(artworkRestMilliseconds))
         }
         return !Task.isCancelled
     }
@@ -1186,7 +1191,10 @@ final class TVFocusMarqueeModel {
         ) {
             seasonsResponse = cached
         } else {
-            guard let fetched = try? await MetadataRequestPool.shared.seasons(seriesId: seriesId, libraryId: libraryId),
+            // Warms the series detail's cache, so it reads the posters too.
+            guard let fetched = try? await MetadataRequestPool.shared.seasons(
+                seriesId: seriesId, libraryId: libraryId, posters: true
+            ),
                   !Task.isCancelled else { return }
             ResponseCache.shared.set(fetched, for: CacheKey.itemSeasons(seriesId, libraryId: libraryId))
             seasonsResponse = fetched
@@ -1215,8 +1223,9 @@ final class TVFocusMarqueeModel {
         ResponseCache.shared.set(fetched, for: episodesKey)
     }
 
-    private func sampleTintIfNeeded(for urlString: String?) {
-        guard let urlString, !urlString.isEmpty, let url = URL(string: urlString) else { return }
+    private func sampleTintIfNeeded(for artwork: TVHeroArtwork) {
+        let urlString = artwork.url
+        guard let url = URL(string: urlString) else { return }
         guard urlString != lastSampledTintURL else { return }
 
         lastSampledTintURL = urlString
@@ -1229,8 +1238,10 @@ final class TVFocusMarqueeModel {
             return
         }
 
+        // A framed cover is drawn at its own, smaller size.
+        let backdrop = artwork.coverAspect == nil ? PosterImageCache.heroBackdropRequest(for: url) : nil
         tintTask = Task { [weak self] in
-            let sampled = await HeroBackdropPalette.tints(for: url)
+            let sampled = await HeroBackdropPalette.tints(for: url, backdrop: backdrop)
             guard !Task.isCancelled, let self, self.backdropURL == urlString else { return }
             guard let sampled else {
                 if self.lastSampledTintURL == urlString {
@@ -1252,48 +1263,9 @@ final class TVFocusMarqueeModel {
 /// description of the focused item.
 struct TVFocusMarquee: View {
     @Environment(\.locale) private var locale
-    enum Scale {
-        /// Home — full-bleed scale (title 84), anchored bottom-left above
-        /// the row band.
-        case home
-        /// Library landing — compact spotlight scale (title 66) so the block
-        /// clears the pill row while sitting just above row 1.
-        case library
-
-        var bottomInset: CGFloat {
-            switch self {
-            case .home: PrairieTheme.Skyline.marqueeBottomInsetHome
-            case .library: PrairieTheme.Skyline.marqueeBottomInsetLibrary
-            }
-        }
-
-        var titleSize: CGFloat {
-            switch self {
-            case .home: PrairieTheme.Skyline.marqueeTitleSizeHome
-            case .library: PrairieTheme.Skyline.marqueeTitleSizeLibrary
-            }
-        }
-
-        var metaSize: CGFloat {
-            switch self {
-            case .home: PrairieTheme.Skyline.marqueeMetaSizeHome
-            case .library: PrairieTheme.Skyline.marqueeMetaSizeLibrary
-            }
-        }
-
-        /// Logo art height cap — the 2-line text-title equivalent for the
-        /// scale, so a logo never pushes the block past the row slot.
-        var logoMaxHeight: CGFloat {
-            switch self {
-            case .home: PrairieTheme.Skyline.marqueeLogoMaxHeightHome
-            case .library: PrairieTheme.Skyline.marqueeLogoMaxHeightLibrary
-            }
-        }
-    }
 
     let content: TVMarqueeContent?
     var enrichment: TVMarqueeEnrichment? = nil
-    let scale: Scale
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -1301,8 +1273,7 @@ struct TVFocusMarquee: View {
                 TVMarqueeBlock(
                     content: content,
                     enrichment: enrichment,
-                    badgeOverride: playbackBadgeOverride(for: content),
-                    scale: scale
+                    badgeOverride: playbackBadgeOverride(for: content)
                 )
                     .id(content.id)
                     .transition(.identity)
@@ -1314,7 +1285,7 @@ struct TVFocusMarquee: View {
             alignment: .bottomLeading
         )
         .padding(.leading, PrairieTheme.Skyline.safeAreaX)
-        .padding(.bottom, scale.bottomInset)
+        .padding(.bottom, PrairieTheme.Skyline.marqueeBottomInsetHome)
         .ignoresSafeArea(edges: [.top, .horizontal])
         .allowsHitTesting(false)
         .focusEffectDisabled()
@@ -1387,7 +1358,6 @@ private struct TVMarqueeBlock: View {
     let content: TVMarqueeContent
     var enrichment: TVMarqueeEnrichment? = nil
     var badgeOverride: [String]? = nil
-    let scale: TVFocusMarquee.Scale
 
     /// Server logo art, swapped in only once decoded — the text title
     /// renders immediately while an uncached logo loads.
@@ -1399,13 +1369,11 @@ private struct TVMarqueeBlock: View {
     init(
         content: TVMarqueeContent,
         enrichment: TVMarqueeEnrichment? = nil,
-        badgeOverride: [String]? = nil,
-        scale: TVFocusMarquee.Scale
+        badgeOverride: [String]? = nil
     ) {
         self.content = content
         self.enrichment = enrichment
         self.badgeOverride = badgeOverride
-        self.scale = scale
         // A prefetched logo should be on the block's very first frame —
         // waiting for onAppear paints one frame of text title first, which
         // reads as a flash on cold entry. Synchronous memory-cache lookup.
@@ -1469,17 +1437,9 @@ private struct TVMarqueeBlock: View {
         }
     }
 
-    /// Synopsis line budget. The library scale anchors a taller block lower,
-    /// so it caps at two lines to clear the Browse pill row; Home affords
-    /// three. A shown logo (or a wrapped title) fills part of the budget and
-    /// drops one line either way.
+    /// Synopsis line budget. A shown logo or a wrapped title fills part of it.
     private var synopsisLineLimit: Int {
-        let cap: Int
-        switch scale {
-        case .home: cap = 3
-        case .library: cap = 2
-        }
-        return (titleWrapsTwoLines || shownLogo != nil) ? min(cap, 2) : cap
+        (titleWrapsTwoLines || shownLogo != nil) ? 2 : 3
     }
 
     /// Air date + top-billed cast (§9 backfill). For any item that can
@@ -1492,7 +1452,7 @@ private struct TVMarqueeBlock: View {
     private var detailLine: some View {
         if content.contentId != nil {
             Text(verbatim: "Ag") // i18n-ignore: invisible line-height probe
-                .font(.system(size: scale.metaSize, weight: .medium))
+                .font(.system(size: PrairieTheme.Skyline.marqueeMetaSizeHome, weight: .medium))
                 .lineLimit(1)
                 .opacity(0)
                 .frame(maxWidth: PrairieTheme.Skyline.marqueeSynopsisMaxWidth, alignment: .leading)
@@ -1501,12 +1461,12 @@ private struct TVMarqueeBlock: View {
                     // one, so the bottom-anchored block keeps its height.
                     HStack(spacing: 18) {
                         if let status = content.translationStatus {
-                            DescriptionTranslationStatusLabel(status: status, fontSize: scale.metaSize * 0.85)
+                            DescriptionTranslationStatusLabel(status: status, fontSize: PrairieTheme.Skyline.marqueeMetaSizeHome * 0.85)
                                 .fixedSize()
                         }
                         if let line = enrichment?.detailLine(locale: locale), !line.isEmpty {
                             Text(line)
-                                .font(.system(size: scale.metaSize, weight: .medium))
+                                .font(.system(size: PrairieTheme.Skyline.marqueeMetaSizeHome, weight: .medium))
                                 .foregroundStyle(Color.prairieOnSurface.opacity(0.5))
                                 .lineLimit(1)
                                 .transition(.identity)
@@ -1525,21 +1485,21 @@ private struct TVMarqueeBlock: View {
                 .aspectRatio(contentMode: .fit)
                 .frame(
                     maxWidth: PrairieTheme.Skyline.marqueeLogoMaxWidth,
-                    maxHeight: scale.logoMaxHeight,
+                    maxHeight: PrairieTheme.Skyline.marqueeLogoMaxHeightHome,
                     alignment: .leading
                 )
                 .transition(.identity)
                 .accessibilityHidden(true)
         } else {
             Text(content.title)
-                .font(.system(size: scale.titleSize, weight: .heavy).leading(.tight))
+                .font(.system(size: PrairieTheme.Skyline.marqueeTitleSizeHome, weight: .heavy).leading(.tight))
                 .foregroundStyle(.white)
                 .lineLimit(2)
                 .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
                 .onGeometryChange(for: CGFloat.self) { proxy in
                     proxy.size.height
                 } action: { height in
-                    titleWrapsTwoLines = height > scale.titleSize * 1.4
+                    titleWrapsTwoLines = height > PrairieTheme.Skyline.marqueeTitleSizeHome * 1.4
                 }
         }
     }
@@ -1582,14 +1542,14 @@ private struct TVMarqueeBlock: View {
             }
             if let rating = content.rating {
                 if !lead.isEmpty { Text(" · ") }
-                RatingEntryView(rating: rating, size: scale.metaSize)
+                RatingEntryView(rating: rating, size: PrairieTheme.Skyline.marqueeMetaSizeHome)
             }
             if !trailing.isEmpty {
                 if !lead.isEmpty || content.rating != nil { Text(" · ") }
                 Text(trailing.joined(separator: " · "))
             }
         }
-        .font(.system(size: scale.metaSize, weight: .medium))
+        .font(.system(size: PrairieTheme.Skyline.marqueeMetaSizeHome, weight: .medium))
         .foregroundStyle(Color.prairieSecondaryText)
         .lineLimit(1)
     }
@@ -1663,6 +1623,10 @@ private struct TVMarqueeBlock: View {
               let logoUrl = content.logoUrl, !logoUrl.isEmpty,
               let url = URL(string: logoUrl) else {
             return
+        }
+        if AppleDecodeCapabilities.isAppleTVHD {
+            do { try await Task.sleep(for: .milliseconds(TVFocusMarqueeModel.artworkRestMilliseconds)) }
+            catch { return }
         }
         let request = PosterImageCache.titleLogoRequest(for: url)
         if let image = try? await ImagePipeline.shared.image(for: request) {

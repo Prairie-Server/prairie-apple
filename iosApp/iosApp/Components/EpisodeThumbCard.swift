@@ -4,13 +4,11 @@ import SwiftUI
 /// "Next Up", "Continue Watching", etc.
 ///
 /// Shows the episode still / backdrop, series title, and episode metadata.
-/// Episode numbering stays in accessibility and detail metadata rather than
-/// being drawn over the artwork.
+/// Episode numbers go in the caption, never over the artwork.
 /// On tvOS the image sits inside an outlined card button for its focus lift and
 /// a FocusState binding drives the title highlight.
 struct EpisodeThumbCard: View {
     let item: SectionItem
-    var showProgress: Bool = false
     let action: () -> Void
     /// Some hosts use thumbnail taps for an immediate action rather than
     /// opening detail. Player "On Deck" is the concrete case: selecting a
@@ -74,11 +72,9 @@ struct EpisodeThumbCard: View {
     private static let captionSpacing: CGFloat = 14
 
     @FocusState private var standaloneFocused: Bool
+    @State private var isMenuOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isFocused: Bool {
-        guard let focusedItemId else { return standaloneFocused }
-        return focusedItemId.wrappedValue == item.contentId
-    }
     #endif
 
     var body: some View {
@@ -98,6 +94,7 @@ struct EpisodeThumbCard: View {
                 focusedItemId: focusedItemId,
                 itemId: item.contentId,
                 standaloneFocused: $standaloneFocused,
+                isMenuOpen: isMenuOpen,
                 spacing: Self.captionSpacing
             )
         }
@@ -218,7 +215,7 @@ struct EpisodeThumbCard: View {
     }
 
     private var resumeCaption: String? {
-        showProgress ? HomeFeedMeta.resumeCaption(for: item, locale: locale) : nil
+        HomeFeedMeta.resumeCaption(for: item, locale: locale)
     }
 
     private var reservesResumeCaption: Bool {
@@ -247,7 +244,7 @@ struct EpisodeThumbCard: View {
     private var thumbnail: some View {
         let shape = RoundedRectangle(cornerRadius: PrairieTheme.stillCornerRadius, style: .continuous)
         let artwork = Self.artwork(for: item)
-        let barProgress = showProgress ? item.cardProgress : nil
+        let barProgress = item.cardProgress
         return ZStack(alignment: .bottomLeading) {
             AsyncImageView(
                 url: artwork.url,
@@ -273,32 +270,21 @@ struct EpisodeThumbCard: View {
             .allowsHitTesting(false)
             #endif
 
-            // Server / user-customized overlay badges. `wide` variant
-            // gives the bottom corners enough headroom for the progress bar.
-            if overlayStore.enabled {
-                CardOverlays(
-                    data: resolvedOverlayData,
-                    prefs: overlayStore.prefs,
-                    variant: .wide,
-                    images: overlayStore.images
-                )
-                .frame(width: cardWidth, height: cardHeight)
-                .clipShape(shape)
-            }
+            CardOverlays(
+                data: overlayStore.enabled ? resolvedOverlayData : nil,
+                played: isPlayed,
+                prefs: overlayStore.prefs,
+                variant: .wide,
+                images: overlayStore.images
+            )
+            .frame(width: cardWidth, height: cardHeight)
+            .clipShape(shape)
 
             // Progress bar (resume)
             if let p = barProgress, p > 0 {
                 ProgressBar(value: p)
                     .frame(width: cardWidth, height: cardHeight)
             }
-
-            // Unified emerald watched check across all poster and still cards.
-            CardWatchStatus(
-                played: isPlayed,
-                episodesLeft: nil,
-                cardWidth: cardWidth,
-                variant: .wide
-            )
 
             #if !os(tvOS)
             DownloadedBadgeOverlay(contentId: item.contentId, padding: 6, clearsProgressBar: (barProgress ?? 0) > 0)
@@ -393,17 +379,30 @@ struct EpisodeThumbCard: View {
             itemId: item.contentId,
             standaloneBinding: $standaloneFocused
         )
-        .shadow(
-            color: .black.opacity(isFocused ? 0.5 : 0.2),
-            radius: isFocused ? 20 : 8,
-            y: isFocused ? 10 : 4
-        )
-        .animation(.easeOut(duration: PrairieTheme.fastDuration), value: isFocused)
         .applyPlayPauseAction(playAction)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityDescription)
 
-        withMenu(button)
+        if AppleDecodeCapabilities.isAppleTVHD {
+            // The button style already marks focus. Reading the row's focus
+            // here for a second shadow rebuilt every thumbnail and its menu.
+            withMenu(button)
+        } else {
+            let focused = isMenuOpen
+                || (focusedItemId.map { $0.wrappedValue == item.contentId } ?? standaloneFocused)
+            withMenu(button
+                .background {
+                    ZStack {
+                        TVCardShadow(style: .thumbnail, cornerRadius: PrairieTheme.stillCornerRadius)
+                            .opacity(focused ? 0 : 1)
+                        TVCardShadow(style: .focusedThumbnail, cornerRadius: PrairieTheme.stillCornerRadius)
+                            .opacity(focused ? 1 : 0)
+                    }
+                    // The button style lifts the card inside this background.
+                    .scaleEffect(focused && !reduceMotion ? TVCardOutlineButtonStyle.scale : 1)
+                }
+                .animation(.easeOut(duration: PrairieTheme.fastDuration), value: focused))
+        }
     }
     #endif
 
@@ -411,32 +410,47 @@ struct EpisodeThumbCard: View {
 
     private func withMenu(_ button: some View) -> some View {
         let partyRemoval = watchPartyCardRemoval?(item.contentId, true)
+        let removalTitle = partyRemoval == nil ? HomeDismissal.menuTitle(for: item) : .watchPartyNextHide
+        #if os(tvOS)
+        // The TV episode menu has neither collection nor Not interested actions.
         return button.mediaCardMenu(
-            hasStateActions: item.userState != nil || onSetWatched != nil,
+            isOpen: $isMenuOpen,
             playTitle: contextPlayTitle,
             play: playAction,
             detailTitle: contextDetailTitle,
             openDetail: onOpenContextDetail,
-            removalTitle: partyRemoval == nil ? HomeDismissal.menuTitle(for: item) : .watchPartyNextHide,
+            removalTitle: removalTitle,
+            remove: partyRemoval ?? onRemoveFromContinueWatching,
+            locale: locale
+        ) {
+            personalState.menuItems(
+                contentId: item.contentId,
+                userState: item.userState,
+                mediaType: nil,
+                allowsWatched: !item.isAudiobook,
+                seriesId: item.seriesId,
+                onSetWatched: onSetWatched
+            )
+        }
+        #else
+        return button.mediaCardMenu(
+            hasStateActions: item.userState != nil || onSetWatched != nil,
+            detailTitle: contextDetailTitle,
+            openDetail: onOpenContextDetail,
+            removalTitle: removalTitle,
             remove: partyRemoval ?? onRemoveFromContinueWatching
         ) {
-            #if os(tvOS)
-            // The TV episode menu has neither collection nor Not interested actions.
-            let add: (() -> Void)? = nil
-            let type: String? = nil
-            #else
             let add: (() -> Void)? = addToCollectionTargetId != nil ? { isShowingAddToCollection = true } : nil
-            let type = item.type
-            #endif
             return personalState.menuItems(
                 contentId: item.contentId,
                 userState: item.userState,
-                mediaType: type,
+                mediaType: item.type,
                 allowsWatched: !item.isAudiobook,
                 seriesId: item.seriesId,
                 onSetWatched: onSetWatched,
                 onAddToCollection: add
             )
         }
+        #endif
     }
 }

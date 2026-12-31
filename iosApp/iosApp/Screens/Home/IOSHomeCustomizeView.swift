@@ -822,10 +822,7 @@ struct IOSHomeSectionsSettingsView: View {
     private func settleOtherEditors(excluding currentScope: ProfileSectionsScope) async -> Bool {
         let startScopeGen = scopeSelectionGeneration
         for (scope, otherEditor) in editors where scope != currentScope {
-            let settled = await otherEditor.waitForPendingSaves(
-                acknowledgeFailureIf: { scopeSelectionGeneration == startScopeGen }
-            )
-            if !settled {
+            if !(await otherEditor.waitForPendingSaves(acknowledgesFailure: false)) {
                 if scopeSelectionGeneration == startScopeGen {
                     selectedScope = scope
                 }
@@ -850,7 +847,7 @@ struct IOSHomeSectionsSettingsView: View {
                     let scope = ProfileSectionsScope.library(library.id)
                     pagePill(
                         title: library.name,
-                        systemImage: librarySymbol(for: library),
+                        systemImage: library.filledNavigationIcon,
                         isSelected: selectedScope == scope
                     ) {
                         selectScope(scope)
@@ -881,12 +878,6 @@ struct IOSHomeSectionsSettingsView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-    }
-
-    private func librarySymbol(for library: Library) -> String {
-        if library.isAudiobookLibrary { return "book.closed.fill" }
-        if library.isSeriesLibrary { return "tv.fill" }
-        return "film.stack.fill"
     }
 
     private func loadLibrariesAndCurrentArtwork() async {

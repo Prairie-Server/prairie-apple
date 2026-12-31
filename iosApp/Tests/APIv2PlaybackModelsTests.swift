@@ -48,7 +48,7 @@ final class APIv2PlaybackModelsTests: XCTestCase {
             return nil
         } catch let failure as PlaybackV3TerminalFailure {
             XCTAssertFalse(failure.retryable, file: file, line: line)
-            XCTAssertEqual(failure.errorDescription, failure.message, file: file, line: line)
+            XCTAssertEqual(failure.errorDescription, failure.displayMessage ?? failure.message, file: file, line: line)
             return failure.reason
         } catch {
             XCTFail("unexpected error \(error)", file: file, line: line)
@@ -254,7 +254,7 @@ final class APIv2PlaybackModelsTests: XCTestCase {
     }
 
     func testMutationBodiesWrapTheProtocolV3Requests() throws {
-        let start = try PlaybackV3FixtureTestSupport.decode(PlaybackV3StartRequest.self, named: "start_request",
+        let start = try PlaybackV3FixtureTestSupport.decode(PlaybackV3StartRequest.self, named: "buffering-start_request",
                                                              bundleClass: Self.self)
         let startBody = try object(APIv2PlaybackStartBody(start, installationID: "install-1"))
         XCTAssertEqual(startBody["installation_id"] as? String, "install-1")

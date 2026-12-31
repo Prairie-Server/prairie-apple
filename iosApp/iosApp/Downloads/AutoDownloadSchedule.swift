@@ -224,7 +224,7 @@ final class AutoDownloadSchedule {
                     seriesId: seriesId,
                     seasonNumber: seasonNumber,
                     episodeNumber: episodeNumber,
-                    title: event.episodeTitle,
+                    title: event.displayEpisodeTitle,
                     airDate: airDate
                 ))
             }

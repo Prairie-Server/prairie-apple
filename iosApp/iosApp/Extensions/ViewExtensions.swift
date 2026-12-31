@@ -35,7 +35,6 @@ struct PrairiePageBackdrop: View {
 }
 
 enum PrairieNavigationTitleDisplayMode {
-    case automatic
     case inline
     case large
 }
@@ -82,8 +81,6 @@ extension View {
         self
         #else
         switch mode {
-        case .automatic:
-            self.navigationBarTitleDisplayMode(.automatic)
         case .inline:
             self.navigationBarTitleDisplayMode(.inline)
         case .large:
@@ -237,12 +234,13 @@ extension View {
         onResume: @escaping () -> Void,
         onRestart: @escaping () -> Void
     ) -> some View {
-        alert("Continue Watching?", isPresented: isPresented) {
-            Button("Resume", systemImage: "play.fill", action: onResume)
-            Button("Play from Beginning", systemImage: "backward.end.fill", action: onRestart)
-            Button("Cancel", systemImage: "xmark", role: .cancel) {}
+        alert(Text(.detailResumeDialogTitle), isPresented: isPresented) {
+            Button(.detailResume, systemImage: "play.fill", action: onResume)
+            Button(.detailResumeDialogPlayFromBeginning, systemImage: "backward.end.fill", action: onRestart)
+            Button(.commonCancel, systemImage: "xmark", role: .cancel) {}
+
         } message: {
-            Text("You stopped at \(timestamp).")
+            Text(.detailResumeDialogStoppedAt(timestamp))
         }
     }
 }
@@ -265,3 +263,19 @@ extension View {
     }
 }
 #endif
+
+extension View {
+    /// `disabled(isBusy)` for a control that is busy with its own action.
+    ///
+    /// On Apple TV it only dims. Disabling the focused control throws focus
+    /// to a neighbour, and it doesn't come back when the work finishes. The
+    /// action must ignore a repeat press itself.
+    @ViewBuilder
+    func disabledWhileBusy(_ isBusy: Bool) -> some View {
+        #if os(tvOS)
+        opacity(isBusy ? 0.6 : 1)
+        #else
+        disabled(isBusy)
+        #endif
+    }
+}

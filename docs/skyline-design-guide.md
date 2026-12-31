@@ -11,7 +11,7 @@ Rev 3 (2026-06-12): the **`All <Type>` merged scope is removed** (user decision)
 Multi-library types are always scoped to exactly one library; the cascading
 selector (§5.3) is how the user picks/switches which library — there is no
 merged view. References to `All <Type>` below are superseded (see §3.1, §5.3, §9).
-Mockups: `docs/tvos-redesign-mockups/` (`a1`–`a6` + rendered PNGs in `shots/`)
+Mockups: `a1`–`a6` in `docs/tvos-redesign-mockups/shots/`
 Scope: this guide covers the 10-foot clients only (tvOS + Android TV). Phone/tablet/macOS unchanged.
 
 ---
@@ -191,6 +191,10 @@ mockups is presentation-only — do not implement.
 | Sections flyout | 160 ms scale 0.97→1.0 + fade from the focused row; follows focus with the same 150 ms rest debounce |
 | Focus scale | cards 1.05, pills/tabs none (they invert instead), spring response 0.35 damping 0.85 |
 
+On Apple TV HD, cards show focus with an outline and a brighter caption.
+The title follows focus immediately. After 320 ms at rest, the marquee
+swaps the backdrop without a crossfade and uses a single sampled tint.
+
 ---
 
 ## 5. Components
@@ -310,7 +314,7 @@ and read what each item is without entering detail pages.
 | Poster (dense rows) | 208×312, r 12 | used on landing rows so two rows + marquee fit |
 | Continue-watching thumb | 372×209 (16:9), r 12 | progress bar inset 14/12, h 5, white on white @ 26%; meta block below: title 20 + right-aligned `S2 · E7 · 23m left` 17 tertiary |
 | Collection fan card | 430×234, r 16 | three 104×156 mini posters fanned (−8°, −1°, +7°) left cluster; right block: name 25/700, count 17 caps tertiary. Surface: vertical `#2E3036→#121316` @ ~90% + hairline |
-| Focus (all cards) | scale 1.05 + 2 px white border + drop shadow | existing grammar; no outline ring |
+| Focus (all cards) | scale 1.05 + 2 px white border + drop shadow (`TVCardShadow`, not `.shadow`) | existing grammar; no outline ring |
 
 ### 5.7 Rows / shelves
 
@@ -430,7 +434,7 @@ display-only and never participates in focus.
   (Android default).
 - **Long-press on any card** keeps the existing context menu (watchlist,
   favorite, mark played).
-- The marquee debounce (150 ms rest, §4.2) keeps rapid horizontal scrubbing
+- The marquee debounce (§4.2) keeps rapid horizontal scrubbing
   through a row from thrashing backdrops; the card focus ring still moves at
   the standard 120 ms.
 
@@ -482,47 +486,7 @@ stays empty (backdrop scrim only) until the first row has content.
 
 ---
 
-## 10. Implementation mapping
-
-### tvOS (evolves, mostly in place)
-
-| Area | Change |
-|---|---|
-| `TVMainTabView` / `TVRootDestination` | Done in Phase 1: per-type cases driven by visible libraries; single shared `NavigationStack` |
-| `TVTopMenuBar` | Tabs type-derived (done); add the 250 ms dwell trigger that opens the cascade/profile panels; avatar dropdown rows (done) |
-| New: cascade selector | Two-level anchored panel (§5.3): level 1 libraries, level 2 sections flyout; profile menu reuses level 1 |
-| New: `TVFocusMarquee` | Shared marquee (Home + library scales) driven by a focused-item publisher with 150 ms debounce; backdrop via `TVRootHeroBackdrop` tracking focus instead of carousel index |
-| `HomeView` | tvOS: drop `FeaturedCarousel` (component remains for iOS), mount the marquee, entry focus to first Continue Watching card; recommendations rows after Continue Watching (done) |
-| `TVLibraryTypeTabView` / `TVLibraryPillRow` | Pill row done; rename `Featured` pill → `Browse`; pill preselection when arriving from a flyout section |
-| `TVLibraryFeaturedView` | Becomes the Browse pill content: marquee + items row + Collections row (no carousel) |
-| `TVLibraryGridView` | Reused by Genres/A–Z/Recently Added pills unchanged |
-
-### Android TV (same shape, plus parity work)
-
-| Area | Change |
-|---|---|
-| `TvMainRoute` / `TvMainShell` | Replace `Libraries`/`ForYou` routes with per-type tab routes + `Calendar` |
-| `TvTopMenuBar` | Add type tabs + Calendar; move Search to right cluster with avatar; dwell-open cascade (no chevron suffix); widen `headerBandHeight` content to match §5.1 metrics |
-| `TvLibrariesScreen` + `TvFullScreenPicker` (library use) | Delete; `TvLibraryDetailScreen` becomes the tab body with pill row + marquee |
-| New: cascade selector composable | Two-level anchored panel + flyout (replaces `DropdownMenu` styling); shared with profile menu |
-| New: focus marquee composable | Immersive-list pattern: row focus drives the marquee + backdrop crossfade |
-| New: Calendar screen | Port of tvOS Calendar (week strip + shelves) |
-| `TvHomeScreen` | Drop the hero carousel, mount the marquee; recommendation rows after Continue Watching |
-
-### Suggested phasing
-
-1. **Phase 1 — chrome** *(shipped on tvOS)*: type-derived tabs, pill row
-   replacing the mode slider, Libraries/For You tabs removed, profile dropdown
-   expanded.
-2. **Phase 2 — marquee:** focus marquee replaces the Featured carousel on Home
-   and the library Browse landings; rows-first focus maps; backdrop follows
-   focus; `Featured` pill renamed `Browse`.
-3. **Phase 3 — scopes:** cascading selector (dwell trigger, sections flyout),
-   scope persistence, single-library sections panel.
-4. **Phase 4 — polish & parity:** collections fan row + fan cards, Android
-   Calendar, motion & reduced-motion pass, VoiceOver/TalkBack pass.
-
-### Acceptance checklist (per platform)
+## 10. Acceptance checklist (per platform)
 
 - [ ] Cold start lands on Home, focus on the first Continue Watching card,
       marquee previewing it, < 1 s to chrome.
@@ -552,7 +516,7 @@ stays empty (backdrop scrim only) until the first row has content.
 1. ~~Should `All <Type>` be server-side or client-merged?~~ **Resolved (Rev 3): `All <Type>` dropped; single-library scoping only.**
 2. Music tab pill set: confirm `Playlists` exists server-side for TV contexts.
 3. Do we keep the wordmark text or swap in the `PrairieWordmark` asset at 26 px cap height?
-4. Calendar on Android: ship in Phase 3 or cut scope to tvOS-only initially?
+4. ~~Calendar on Android: ship it or keep it tvOS-only at first?~~ **Resolved: Android TV has the Calendar tab.**
 5. Cascade dwell duration: 250 ms is the spec start point — tune on device so
    deliberate landings always open it and bar sweeps never do; confirm the
    scrim-on-dwell doesn't feel flashy when moving slowly across the bar.

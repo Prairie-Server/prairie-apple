@@ -6,7 +6,7 @@ texts are bundled beside this file and are available from Settings > About >
 Acknowledgements.
 
 AetherEngine
-  Revision: 16ee9d866a6dd48f7a171a23736936d9873db37a (upstream release
+  Revision: cede20d201ece364d2b554abae005cf69a594ada (upstream release
   7.82.0 and upstream main through commit 9f61a88a, plus Prairie patches for
   subtitle renditions, source timing, primary ASS routing with normalized
   secondary/PiP text, refreshable authorization for native HLS, sidecar
@@ -17,8 +17,10 @@ AetherEngine
   ASS and SSA events from 9ed9577c)
   Prairie also preserves PGS contrast on white backgrounds, keeps long text
   cues across seeks and assigns distinct names to HLS subtitles.
+  The fork also updates decoder selection, startup, buffering, seeking
+  and frame timing.
   License: GNU LGPL version 3 with the upstream Apple Store / DRM exception
-  Source (modified, as built): https://github.com/Silo-Server/AetherEngine/tree/16ee9d866a6dd48f7a171a23736936d9873db37a
+  Source (modified, as built): https://github.com/Silo-Server/AetherEngine/tree/cede20d201ece364d2b554abae005cf69a594ada
   Upstream base: https://github.com/superuser404notfound/AetherEngine/tree/9f61a88afb1e87543cc8d7cab4e8b39397266d19
   Rebuild: use Package.swift and the source tree at the Prairie revision above.
   The default traits exclude TrueHD Atmos and DTS:X object rendering,
@@ -82,6 +84,14 @@ Nuke and NukeUI
   Revision: 9e37a277bdb527bf3ae71156ded1423f495f5168 (release 13.2.3)
   License: MIT
   Source: https://github.com/kean/Nuke/tree/9e37a277bdb527bf3ae71156ded1423f495f5168
+
+Prairie Direct
+  Revision: 1add60924c3d1b49750ab70d89d2fb4f91532fe1 (release 0.1.1, built from
+  88426c041a157192304c1f0b68d3be4e5d4eccbc)
+  License: BSD 3-Clause
+  Source: https://github.com/Prairie-Server/prairie-direct/tree/1add60924c3d1b49750ab70d89d2fb4f91532fe1
+  PrairieDirectC is a Go library. It links the Go runtime and the Go modules
+  whose licenses are in PrairieDirect-Third-Party-Notices.txt.
 
 ThumbHash decoder
   Revision: a652ce6ed691242f459f468f0a8756cda3b90a82

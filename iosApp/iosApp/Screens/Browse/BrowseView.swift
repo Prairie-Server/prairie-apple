@@ -4,8 +4,6 @@ import SwiftUI
 /// Browse catalog and filters for iPhone, iPad, and Mac.
 struct BrowseView: View {
     let libraryId: Int?
-    var title: LocalizedStringResource? = .libraryBrowse
-    var showsSearchShortcut = true
     var libraryType: String? = nil
     var mediaScope: LibraryVideoScope? = nil
 
@@ -32,18 +30,7 @@ struct BrowseView: View {
     @Environment(\.libraryPageRefreshCount) private var pageRefreshCount
     @Environment(\.libraryPageFilteredCount) private var filteredCount
 
-    @ViewBuilder
     var body: some View {
-        if let title {
-            rootContent
-                .navigationTitle(Text(title))
-                .prairieNavigationTitleDisplayMode(.large)
-        } else {
-            rootContent
-        }
-    }
-
-    private var rootContent: some View {
         Group {
             if viewModel.items.isEmpty, let error = viewModel.error {
                 ErrorView(state: error, onRetry: { Task { await viewModel.loadItems(reset: true) } })
@@ -51,7 +38,7 @@ struct BrowseView: View {
                 emptyContent
             } else {
                 // While the first page loads the grid draws placeholders under
-                // the search and sort controls.
+                // the sort controls.
                 scrollContent
             }
         }
@@ -122,13 +109,9 @@ struct BrowseView: View {
     private var emptyContent: some View {
         ScrollView {
             VStack(spacing: PrairieTheme.padding) {
-                if showsSearchShortcut {
-                    searchBar
-                }
-
                 controlBar
 
-                if hasActiveFilters {
+                if viewModel.filterState.hasActiveFilters {
                     activeFilterChips
                 }
 
@@ -211,13 +194,9 @@ struct BrowseView: View {
 
     private var gridHeader: some View {
         VStack(spacing: PrairieTheme.padding) {
-            if showsSearchShortcut {
-                searchBar
-            }
-
             controlBar
 
-            if hasActiveFilters {
+            if viewModel.filterState.hasActiveFilters {
                 activeFilterChips
             }
         }
@@ -227,13 +206,9 @@ struct BrowseView: View {
     private var scrollContent: some View {
         ScrollView {
             VStack(spacing: PrairieTheme.padding) {
-                if showsSearchShortcut {
-                    searchBar
-                }
-
                 controlBar
 
-                if hasActiveFilters {
+                if viewModel.filterState.hasActiveFilters {
                     activeFilterChips
                 }
 
@@ -241,7 +216,6 @@ struct BrowseView: View {
                     items: viewModel.items,
                     isLoading: viewModel.isLoading || !viewModel.hasLoaded,
                     hasMore: viewModel.hasMore,
-                    forcesThreeColumnsOnPhone: libraryId != nil,
                     onItemTap: { router.navigate(to: .itemDetail(browseItem: $0, libraryId: libraryId)) },
                     onLoadMore: {
                         Task { await viewModel.loadItems() }
@@ -251,7 +225,8 @@ struct BrowseView: View {
                         Task { await viewModel.loadEarlier(columns: columns) }
                     },
                     tracksScrollPosition: letterJump.isEngaged,
-                    onColumnCount: { [letterJump] in letterJump.columnCount = $0 }
+                    onColumnCount: { [letterJump] in letterJump.columnCount = $0 },
+                    placeholderAspect: viewModel.mediaType == .audiobook ? .square : .poster
                 )
                 .padding(.leading, PrairieTheme.padding)
                 .padding(.trailing, gridTrailingPadding)
@@ -279,35 +254,6 @@ struct BrowseView: View {
             ? BrowseLetterIndex.reservedWidth
             : PrairieTheme.padding
         #endif
-    }
-
-    // MARK: - Search Bar
-
-    private var searchBar: some View {
-        Button {
-            router.navigate(to: .search)
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundColor(.prairieSecondaryText)
-                Text(.librarySearchShortcut)
-                    .foregroundColor(.prairieSecondaryText)
-                Spacer()
-            }
-            .font(.prairieBody)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: PrairieTheme.cornerRadius)
-                    .fill(Color.prairieSurfaceVariant)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: PrairieTheme.cornerRadius)
-                            .stroke(Color.prairieOutline, lineWidth: 1)
-                    )
-            )
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, PrairieTheme.padding)
     }
 
     // MARK: - Control bar (Sort + Filter + Shuffle)
@@ -439,8 +385,6 @@ struct BrowseView: View {
 
     // MARK: - Active Filters
 
-    private var hasActiveFilters: Bool { viewModel.hasActiveFilters }
-
     private var activeFilterChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -560,16 +504,10 @@ enum LibraryPageTab: String, CaseIterable, Identifiable {
 #if !os(iOS)
 struct LibraryPageTabSelector: View {
     @Binding var selectedTab: LibraryPageTab
-    /// Off when the caller has already made sure every chip fits.
-    var scrolls = true
 
     var body: some View {
-        if scrolls {
-            ScrollView(.horizontal, showsIndicators: false) {
-                chips.mouseDragScrolling()
-            }
-        } else {
-            chips
+        ScrollView(.horizontal, showsIndicators: false) {
+            chips.mouseDragScrolling()
         }
     }
 
@@ -692,6 +630,9 @@ private class LibraryRecommendedViewModel {
 struct LibraryRecommendedView: View {
     let libraryId: Int
     var mediaScope: LibraryVideoScope? = nil
+    /// The shape of the library's row cards, for the first-load skeleton:
+    /// square in an audiobook library.
+    var cardAspect: MediaCardAspect = .poster
 
     @State private var viewModel = LibraryRecommendedViewModel()
     #if !os(tvOS)
@@ -724,7 +665,7 @@ struct LibraryRecommendedView: View {
                 } else if let error = viewModel.error {
                     ErrorView(state: error, onRetry: { Task { await viewModel.loadSections(libraryId: libraryId, mediaScope: mediaScope) } })
                 } else if viewModel.isLoading {
-                    PosterRowsSkeleton()
+                    PosterRowsSkeleton(aspect: cardAspect)
                         #if os(iOS)
                         .padding(.top, PrairieTheme.smallPadding)
                         #else
@@ -748,7 +689,7 @@ struct LibraryRecommendedView: View {
                 } else if let error = viewModel.error {
                     ErrorView(state: error, onRetry: { Task { await viewModel.loadSections(libraryId: libraryId, mediaScope: mediaScope) } })
                 } else if viewModel.isLoading {
-                    PosterRowsSkeleton()
+                    PosterRowsSkeleton(aspect: cardAspect)
                         .padding(.top, PrairieTheme.padding)
                 } else if viewModel.scopeIncomplete {
                     scopeNotice
@@ -802,10 +743,10 @@ struct LibraryRecommendedView: View {
                 ForEach(viewModel.sections) { section in
                     SectionRow(
                         section: section,
-                        onItemTap: { destinationContentId, item in
+                        onItemTap: { item in
                             router.navigate(
                                 to: .itemDetail(
-                                    destinationContentId: destinationContentId,
+                                    destinationContentId: item.contentId,
                                     sectionItem: item,
                                     libraryId: libraryId
                                 )

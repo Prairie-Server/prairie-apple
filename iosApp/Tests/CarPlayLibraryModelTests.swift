@@ -1,8 +1,98 @@
+import CarPlay
 import XCTest
 @testable import Prairie
 
 final class CarPlayLibraryModelTests: XCTestCase {
     private let english = Locale(identifier: "en")
+
+    @MainActor
+    func testBookDetailWaitsForExplicitPlayAndReflectsProgress() throws {
+        for progress: Double? in [nil, 0.4, 1] {
+            let row = CarPlayBookRow(contentId: "book", title: "The Odyssey", detail: "Homer",
+                                     progress: progress, artworkURL: nil, libraryId: 7)
+            var starts = 0
+            var completions = 0
+            let template = CarPlayTemplates.bookDetail(row) { item, finish in
+                XCTAssertEqual(item.text, AppLanguage.string(progress == 0.4 ? .detailResume : .commonPlay))
+                starts += 1
+                finish()
+            }
+            let items = try XCTUnwrap(template.sections.first?.items as? [CPListItem])
+            XCTAssertEqual(items.count, 2)
+            let summary = try XCTUnwrap(items.first)
+            XCTAssertEqual(summary.text, row.title)
+            XCTAssertEqual(summary.detailText, row.detail)
+            XCTAssertNil(summary.handler)
+            XCTAssertEqual(starts, 0)
+            let action = try XCTUnwrap(items.last)
+            XCTAssertEqual(action.text, AppLanguage.string(progress == 0.4 ? .detailResume : .commonPlay))
+            action.handler?(action) { completions += 1 }
+            XCTAssertEqual(starts, 1)
+            XCTAssertEqual(completions, 1)
+        }
+    }
+
+    func testAccountsDistinguishServersAndOnlyShowTheActiveProfileOnItsAccount() {
+        let profile = AccountProfile(id: "p", name: "Reader", avatarEmoji: nil, avatarImageUrl: nil,
+                                     hasPin: false, isChild: false)
+        func account(_ id: String, server: String, expired: Bool = false) -> SavedAccountSummary {
+            SavedAccountSummary(Account(localAccountId: id, serverId: server, origin: "https://example.com",
+                                        username: "Alex", accessToken: "test", refreshToken: nil, epoch: UUID(),
+                                        cachedProfiles: [profile], needsSignIn: expired))
+        }
+        let servers = ["East", "West"].map {
+            ServerEntry(id: $0, url: "https://example.com", fetchedName: $0, lastUsedAt: .now)
+        }
+        let saved = ChangeAccountList.servers(
+            servers, accounts: [account("a", server: "East"), account("b", server: "West"),
+                                account("c", server: "West", expired: true)], openAccountId: "b"
+        )
+        let rows = CarPlayAccountRow.rows(servers: saved, profileId: "p")
+        XCTAssertEqual(rows.map(\.serverName), ["West", "East"])
+        XCTAssertEqual(rows.map(\.title), ["Reader · Alex", "Alex"])
+        XCTAssertEqual(rows.map(\.account.id), ["b", "a"])
+    }
+
+    func testUnstartedBookShowsDurationWithoutResumeProgress() throws {
+        var book = try browseItem("book")
+        book.durationSeconds = 5400
+        let row = try XCTUnwrap(CarPlayLibraryModel.libraryRows([book], libraryId: 1, locale: english).first)
+        XCTAssertEqual(row.detail, MediaTextFormatting.runtime(minutes: 90, locale: english))
+        XCTAssertNil(row.progress)
+    }
+
+    @MainActor
+    func testCarPlayOnlyOffersDirectSelectionForProfilesWithoutAPIN() throws {
+        var selections = 0
+        var completions = 0
+        for locked in [true, false] {
+            let profile = UserProfile(id: "reader", name: "Reader", avatarEmoji: nil, hasPin: locked, isChild: false)
+            let item = CarPlayTemplates.profileItem(profile, current: false) { selections += 1 }
+            XCTAssertEqual(item.text, profile.name)
+            if locked {
+                XCTAssertFalse(item.isEnabled)
+                XCTAssertNil(item.handler)
+                XCTAssertEqual(item.detailText, AppLanguage.string(.profilesPinProtected))
+            } else {
+                let select = try XCTUnwrap(item.handler)
+                select(item) { completions += 1 }
+            }
+        }
+        XCTAssertEqual(selections, 1)
+        XCTAssertEqual(completions, 1)
+    }
+
+    @MainActor
+    func testLoadingSurvivesAnEarlierStartFinishingAndRestoresTheBookDetail() {
+        let loading = CarPlayBookLoading()
+        let item = CPListItem(text: "Book", detailText: "Author")
+        let first = loading.begin(item)
+        let second = loading.begin(item)
+        first()
+        XCTAssertEqual(item.detailText, AppLanguage.string(.commonLoading))
+        second()
+        XCTAssertEqual(item.detailText, "Author")
+    }
 
     // MARK: Home
 
@@ -69,7 +159,7 @@ final class CarPlayLibraryModelTests: XCTestCase {
     }
 
     func testLettersBecomeRunsWhenTheCarShowsFewerRows() {
-        let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#".map { (String($0), 2, Optional(0)) }
+        let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#".map { (letter: String($0), count: 2) }
         let fits = CarPlayLibraryModel.letterGroups(letters, maximumRows: 100)
         XCTAssertEqual(fits.count, 27)
         XCTAssertEqual(fits.first?.label, "A")
@@ -81,9 +171,9 @@ final class CarPlayLibraryModelTests: XCTestCase {
         XCTAssertEqual(runs.flatMap(\.letters).count, 27, "every letter stays reachable")
     }
 
-    func testLetterRunsKeepTheFirstLettersPosition() {
-        let groups = CarPlayLibraryModel.letterGroups([("A", 3, 0), ("B", 0, 3), ("C", 4, 3)], maximumRows: 1)
-        XCTAssertEqual(groups, [CarPlayLetterGroup(label: "A–C", letters: ["A", "C"], count: 7, position: 0)])
+    func testLetterRunsDropLettersWithoutTitles() {
+        let groups = CarPlayLibraryModel.letterGroups([("A", 3), ("B", 0), ("C", 4)], maximumRows: 1)
+        XCTAssertEqual(groups, [CarPlayLetterGroup(label: "A–C", letters: ["A", "C"], count: 7)])
     }
 
     func testLetterRangesFollowSplitCollationRunsWithoutSpillingIntoNeighbors() throws {
@@ -176,9 +266,8 @@ final class CarPlayLibraryModelTests: XCTestCase {
     }
 
     func testPageSizeLeavesRoomForMoreRow() {
-        XCTAssertEqual(CarPlayLibraryModel.pageSize(maximumItemCount: 12, reservingMoreRow: true), 11)
-        XCTAssertEqual(CarPlayLibraryModel.pageSize(maximumItemCount: 12, reservingMoreRow: false), 12)
-        XCTAssertEqual(CarPlayLibraryModel.pageSize(maximumItemCount: 0, reservingMoreRow: true), 1)
+        XCTAssertEqual(CarPlayLibraryModel.pageSize(maximumItemCount: 12), 11)
+        XCTAssertEqual(CarPlayLibraryModel.pageSize(maximumItemCount: 0), 1)
     }
 
     // MARK: Chapters
@@ -221,8 +310,7 @@ final class CarPlayLibraryModelTests: XCTestCase {
             isKeychainLocked: {
                 probes += 1
                 return false
-            },
-            unlockNotifications: AsyncStream { _ in }
+            }
         )
         XCTAssertEqual(probes, 1)
     }
@@ -232,8 +320,6 @@ final class CarPlayLibraryModelTests: XCTestCase {
         var locked = true
         var probeCount = 0
         var finished = false
-        var continuation: AsyncStream<Void>.Continuation?
-        let stream = AsyncStream<Void> { continuation = $0 }
         var firstProbeContinuation: CheckedContinuation<Void, Never>?
         let waitTask = Task { @MainActor in
             await SessionBootstrap.waitForAfterFirstUnlockKeychain(
@@ -244,8 +330,7 @@ final class CarPlayLibraryModelTests: XCTestCase {
                         firstProbeContinuation = nil
                     }
                     return locked
-                },
-                unlockNotifications: stream
+                }
             )
             finished = true
         }
@@ -257,15 +342,17 @@ final class CarPlayLibraryModelTests: XCTestCase {
             }
         }
         await Task.yield()
-        XCTAssertEqual(probeCount, 1)
+        // Checked again once it listens, so an unlock in between is seen.
+        XCTAssertEqual(probeCount, 2)
         XCTAssertFalse(finished, "bootstrap must stay suspended while the keychain is locked")
 
         locked = false
-        continuation?.yield(())
-        continuation?.finish()
+        NotificationCenter.default.post(
+            name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil
+        )
         await waitTask.value
         XCTAssertTrue(finished)
-        XCTAssertEqual(probeCount, 2)
+        XCTAssertEqual(probeCount, 3)
     }
 
     // MARK: Last played
@@ -327,12 +414,10 @@ final class CarPlayLibraryModelTests: XCTestCase {
     private func sectionItem(
         _ id: String,
         type: String = "audiobook",
-        listenedAt: String? = nil,
         position: Double? = nil,
         duration: Double? = nil
     ) throws -> SectionItem {
         var fields = #""content_id":"\#(id)","type":"\#(type)","title":"Title \#(id)""#
-        if let listenedAt { fields += #","progress_updated_at":"\#(listenedAt)""# }
         if let position { fields += #","position_seconds":\#(position)"# }
         if let duration { fields += #","duration_seconds":\#(duration)"# }
         return try HTTPClient.makeJSONDecoder().decode(SectionItem.self, from: Data("{\(fields)}".utf8))

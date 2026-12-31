@@ -119,7 +119,6 @@ class ServerSetupViewModel {
     }
 
     /// Validate the server URL and determine whether setup or login is needed.
-    @MainActor
     func connect(router: AppRouter) async {
         guard !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             error = FormError(AppLanguage.string(.setupErrorEmpty))
@@ -236,6 +235,7 @@ class ServerSetupViewModel {
         var attempted = previous
         var lastError: Error?
         var updateRequirement: UpdateRequirement?
+        var jellyfinCompatDetected = false
         var lookedUpBareName = false
         var index = 0
         while index < candidates.count {
@@ -244,15 +244,10 @@ class ServerSetupViewModel {
             guard !Task.isCancelled else { return }
             let candidate = candidates[index]
             if !allowInsecure, candidate.lowercased().hasPrefix("http://") {
-                // A secure address already proved a version mismatch; asking to
-                // drop encryption would not change the answer.
-                if let updateRequirement {
-                    fail(FormError(updateRequirement.message), source: source)
-                    return
-                }
-                // Before offering plain HTTP for a typed machine name, ask its
-                // overlay provider for the HTTPS origin. Save that origin, never
-                // the bare name, which answers reads only and would fail sign-in.
+                // Before offering plain HTTP or stopping on a candidate mismatch for
+                // a typed machine name, ask its overlay provider for the HTTPS origin.
+                // Save that origin, never the bare name, which answers reads only and
+                // would fail sign-in.
                 if case .typed(let bareName?) = source, !lookedUpBareName {
                     lookedUpBareName = true
                     if let origin = await resolveBareName(bareName), !attempted.contains(origin) {
@@ -261,6 +256,17 @@ class ServerSetupViewModel {
                     // Back to the top either way, where a cancel during the
                     // lookup is seen before this address is asked about.
                     continue
+                }
+                // A secure address already proved this is Prairie's Jellyfin
+                // compatibility listener or a version mismatch; asking to drop
+                // encryption would not change the answer.
+                if jellyfinCompatDetected {
+                    fail(FormError(AppLanguage.string(.setupErrorJellyfinCompat)), source: source)
+                    return
+                }
+                if let updateRequirement {
+                    fail(FormError(updateRequirement.message), source: source)
+                    return
                 }
                 insecurePrompt = InsecurePrompt(
                     address: ServerBranding.hostLabel(candidate),
@@ -296,6 +302,9 @@ class ServerSetupViewModel {
                 return
             } catch let connectError {
                 lastError = connectError
+                if Self.isJellyfinCompatError(connectError) {
+                    jellyfinCompatDetected = true
+                }
                 // One candidate proving a version mismatch explains the whole
                 // attempt, even when a later scheme or port is unreachable.
                 updateRequirement = updateRequirement ?? UpdateRequirement(connectError)
@@ -306,7 +315,21 @@ class ServerSetupViewModel {
         Self.logger.error(
             "Server autodiscovery failed candidates=\(attempted.joined(separator: ", "), privacy: .public) lastError=\(String(describing: lastError), privacy: .public)"
         )
-        fail(FormError(updateRequirement?.message ?? AppLanguage.string(.setupErrorUnreachable)), source: source)
+        let message = jellyfinCompatDetected
+            ? AppLanguage.string(.setupErrorJellyfinCompat)
+            : (updateRequirement?.message ?? AppLanguage.string(.setupErrorUnreachable))
+        fail(FormError(message), source: source)
+    }
+
+    private static func isJellyfinCompatError(_ error: Error) -> Bool {
+        switch error {
+        case APIv2Error.jellyfinCompatEndpoint:
+            return true
+        case APIv2Error.problem(let problem):
+            return problem.identifier == APIv2Probe.jellyfinCompatEndpointProblem
+        default:
+            return false
+        }
     }
 
     private func fail(_ failure: FormError, source: Source) {
@@ -337,7 +360,7 @@ class ServerSetupViewModel {
             candidates.append(try makeURL(scheme: "http", host: parsed.host, port: Self.nativeServerPort, path: parsed.path))
         }
 
-        return unique(candidates)
+        return candidates
     }
 
     private func candidateSchemes(parsedScheme: String?) -> [String] {
@@ -370,7 +393,7 @@ class ServerSetupViewModel {
                 schemeOverride: parsedScheme,
                 host: parsedHost,
                 portOverride: parsedPort,
-                path: normalizedPath(components.percentEncodedPath)
+                path: components.percentEncodedPath
             )
         }
 
@@ -386,13 +409,6 @@ class ServerSetupViewModel {
             throw ServerSetupValidationError.invalidPort
         }
         return String(intValue)
-    }
-
-    private func normalizedPath(_ path: String) -> String {
-        guard !path.isEmpty, path != "/" else { return "" }
-        var normalized = path
-        while normalized.hasSuffix("/") { normalized.removeLast() }
-        return normalized
     }
 
     private func makeURL(scheme: String, host: String, port: String?, path: String) throws -> String {
@@ -411,11 +427,6 @@ class ServerSetupViewModel {
 
     private func isDefaultPort(_ port: String, for scheme: String) -> Bool {
         (scheme == "https" && port == "443") || (scheme == "http" && port == "80")
-    }
-
-    private func unique(_ values: [String]) -> [String] {
-        var seen = Set<String>()
-        return values.filter { seen.insert($0).inserted }
     }
 }
 

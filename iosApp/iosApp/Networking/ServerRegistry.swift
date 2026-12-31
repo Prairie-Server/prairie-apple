@@ -613,6 +613,12 @@ final class ServerRegistry {
             )
             return false
         }
+        return await LiveTVStore.retiringStream(of: tokenStore) { [self] in
+            await activate(serverId: serverId, resolveDestinationProfile: resolveDestinationProfile)
+        }
+    }
+
+    private func activate(serverId: String, resolveDestinationProfile: Bool) async -> Bool {
         guard let transitionLease = await httpClient.beginIdentityTransition() else {
             // No lease means another identity transition owns the client. The
             // tap appears to do nothing, with no error surfaced anywhere else.
@@ -781,7 +787,7 @@ final class ServerRegistry {
             ImageSizeCapability.shared.reset()
             WatchPartySession.shared.leave(forgetRecent: true)
             RequestsFeatureStore.shared.reset()
-            LiveTVFeatureStore.shared.reset()
+            PrairieLiveTVFeatureStore.shared.reset()
             ShuffleFeatureStore.shared.reset()
             RatingSourcesStore.shared.reset()
             CurrentProfileStore.shared.reset()
@@ -793,7 +799,7 @@ final class ServerRegistry {
             // until the next foreground. Fire-and-forget — the probe
             // degrades to disabled on any failure.
             Task { await RequestsFeatureStore.shared.refresh() }
-            Task { await LiveTVFeatureStore.shared.refresh() }
+            Task { await PrairieLiveTVFeatureStore.shared.refresh() }
             Task { await ShuffleFeatureStore.shared.refresh() }
             Task { await RatingSourcesStore.shared.refresh() }
             Task { await SectionItemLimitSupport.shared.refresh() }
@@ -834,6 +840,17 @@ final class ServerRegistry {
         if turnsPushOff {
             await unregisterPush(serverId)
         }
+        // Withdrawal uses ordinary HTTP dispatch, which the identity lease
+        // closes. Check eligibility here after the push wait, then again
+        // under the lease in case it changed during withdrawal.
+        let began = await DirectConnections.shared.signOut(registryServerID: serverId, localAccountID: nil) {
+            self.entries.contains(where: { $0.id == serverId }) && stillRemovable?() != false
+        }
+        guard began else {
+            if turnsPushOff { await restorePush(serverId) }
+            return false
+        }
+        defer { DirectConnections.signOutEnded(registryServerID: serverId, localAccountID: nil) }
         let removed = await removeEntry(serverId: serverId, resolveFallbackProfile: resolveFallbackProfile,
                                         onlyIf: stillRemovable)
         if !removed {

@@ -20,25 +20,19 @@ struct ServerListView: View {
 
     var body: some View {
         #if os(tvOS)
-        ZStack {
-            tvOSContent
-                .disabled(removeTarget != nil || isResolvingServer)
-
-            if let entry = removeTarget {
+        tvOSContent
+            .disabledWhileBusy(isResolvingServer)
+            .background(SettingsBackdrop())
+            .tvFocusCover(item: removeTarget) { entry in
                 TVSettingsConfirmationOverlay(
                     title: .serversRemoveConfirmTitle,
                     message: .serversRemoveBodyAppleTv(entry.displayName),
                     confirmTitle: .serversRemoveConfirm,
                     confirmSymbol: "trash",
-                    cancel: { dismissRemoveConfirmation(for: entry) },
+                    cancel: { removeTarget = nil },
                     confirm: { remove(entry) }
                 )
-                .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                .zIndex(1)
             }
-        }
-        .background(SettingsBackdrop())
-        .animation(.easeOut(duration: PrairieTheme.fastDuration), value: removeTarget)
         #else
         // Removing asks through the app's shared confirmation
         // (`AccountRemovalConfirmationModifier`), which names the accounts
@@ -82,6 +76,7 @@ struct ServerListView: View {
                 TVSettingsSectionHeader(.serversManageConnectionsHeader)
 
                 Button {
+                    guard !isResolvingServer else { return }
                     router.navigate(to: .serverSetup)
                 } label: {
                     HStack(spacing: 16) {
@@ -117,7 +112,7 @@ struct ServerListView: View {
     private func tvOSRow(for entry: ServerEntry) -> some View {
         HStack(spacing: 12) {
             Button {
-                guard entry.id != registry.activeServerId else { return }
+                guard entry.id != registry.activeServerId, !isResolvingServer else { return }
                 switchTo(entry)
             } label: {
                 TVServerSummaryLabel(
@@ -134,6 +129,7 @@ struct ServerListView: View {
             )
 
             Button {
+                guard !isResolvingServer else { return }
                 removeTarget = entry
             } label: {
                 Image(systemName: "trash")
@@ -151,14 +147,6 @@ struct ServerListView: View {
         case server(String)
         case remove(String)
         case add
-    }
-
-    private func dismissRemoveConfirmation(for entry: ServerEntry) {
-        removeTarget = nil
-        Task { @MainActor in
-            await Task.yield()
-            focusedRow = .remove(entry.id)
-        }
     }
     #endif
 

@@ -67,6 +67,11 @@ final class AuthService: @unchecked Sendable {
 
     func getProfiles() async throws -> [UserProfile] { [] }
 
+    /// `DirectConnections.Environment.live` learns a missing server or account
+    /// ID through these. The host's tests inject their own environment.
+    func refreshVerifiedServerId(for server: ServerEntry) async {}
+    func currentAccount() async throws -> APIv2Account { throw CancellationError() }
+
     func resolveActiveProfileForSession(
         holding transitionLease: HTTPIdentityTransitionLease
     ) async -> Bool { false }
@@ -165,8 +170,8 @@ final class RequestsFeatureStore {
 }
 
 @MainActor
-final class LiveTVFeatureStore {
-    static let shared = LiveTVFeatureStore()
+final class PrairieLiveTVFeatureStore {
+    static let shared = PrairieLiveTVFeatureStore()
     func reset() {}
     func refresh() async {}
 }
@@ -209,6 +214,10 @@ final class ConnectionMonitor {
         serverStatus = .unreachable
     }
 
+    /// The real monitor asks the server's health route before it decides; the
+    /// host never probes, so a failed request changes nothing.
+    func noteRequestFailed() async {}
+
     /// Same route as the real monitor; HTTPClient treats it as unauthenticated.
     nonisolated static let healthPath = "/api/v1/health"
 
@@ -238,10 +247,10 @@ enum LiveTVChannelListViewModel {
     /// exercising program schedule math without pulling SwiftUI list code.
     /// Uses the top-level `LiveTVNowNext` from `LiveTVModels.swift`.
     nonisolated static func nowNextMap(
-        programs: [LiveTVProgram],
+        programs: [PrairieLiveTVProgram],
         at now: Date
     ) -> [String: LiveTVNowNext] {
-        var grouped: [String: [LiveTVProgram]] = [:]
+        var grouped: [String: [PrairieLiveTVProgram]] = [:]
         for program in programs {
             grouped[program.channelId, default: []].append(program)
         }
@@ -249,7 +258,7 @@ enum LiveTVChannelListViewModel {
         for (channelId, list) in grouped {
             let sorted = list.sorted { $0.start < $1.start }
             let current = sorted.first { $0.start <= now && now < $0.stop }
-            let upcoming: LiveTVProgram?
+            let upcoming: PrairieLiveTVProgram?
             if let current {
                 upcoming = sorted.first { $0.start >= current.stop }
             } else {
@@ -262,10 +271,10 @@ enum LiveTVChannelListViewModel {
 
     /// Guide rows omit programmes that have already ended (`stop <= date`).
     nonisolated static func activeOrUpcomingPrograms(
-        _ programs: [LiveTVProgram],
+        _ programs: [PrairieLiveTVProgram],
         channelId: String,
         at date: Date
-    ) -> [LiveTVProgram] {
+    ) -> [PrairieLiveTVProgram] {
         programs
             .filter { $0.channelId == channelId && $0.stop > date }
             .sorted { $0.start < $1.start }
@@ -362,7 +371,16 @@ enum ApplePlaybackV3Capabilities {
 @MainActor
 final class BandwidthProbeScheduler {
     static let shared = BandwidthProbeScheduler()
+    let network = BandwidthProbeNetwork.offline
     func localRouteChanged() {}
+}
+
+/// Direct connections file what they learn under this key; the real type also
+/// describes the interface and its metering.
+struct BandwidthProbeNetwork: Equatable, Sendable {
+    let key: String
+
+    static let offline = BandwidthProbeNetwork(key: "none")
 }
 
 /// `APIv2CatalogQuery.sectionItems` reads a section page's target; the real
@@ -489,5 +507,104 @@ enum PrairieTheme {
     static let macSidebarMinWidth: CGFloat = 240
     static func macHeroHeight(forWindowHeight windowHeight: CGFloat) -> CGFloat {
         min(760, max(380, windowHeight * 0.66))
+    }
+}
+
+/// The Live TV stores drive the player and guide UI; HomeWatchStateRealtime
+/// and ServerRegistry only need these two calls.
+@MainActor
+final class LiveTVFeatureStore {
+    static let shared = LiveTVFeatureStore()
+    func refresh() async {}
+}
+
+enum LiveTVStore {
+    static func retiringStream<Result: Sendable>(
+        of tokenStore: TokenStore, before change: @Sendable () async throws -> Result
+    ) async rethrows -> Result {
+        try await change()
+    }
+}
+
+// Copied from Screens/Detail/EpisodeGaps.swift and SeasonGaps.swift, whose
+// stores pull in the Requests screens. PrairieAPI and APIv2Client return
+// these values.
+
+/// What the server offers of upcoming and missing episodes and seasons.
+struct UnavailableEpisodesSupport: Equatable {
+    /// It lists a season's fileless episodes and answers season request states.
+    var episodes: Bool
+    /// It also lists a series' fileless seasons.
+    var seasons: Bool
+
+    static let unavailable = Self(episodes: false, seasons: false)
+    static let episodesOnly = Self(episodes: true, seasons: false)
+    static let all = Self(episodes: true, seasons: true)
+}
+
+/// A season's request state and the owner it was read for. Its offer is
+/// sent for that owner only.
+struct EpisodeGapSeasonRead {
+    let answer: EpisodeGapSeasonRequest
+    let receivedAt = ContinuousClock.now
+    let owner: CapturedOrdinaryRequestAuth
+    /// The season response has no request ID. Never attribute a recovered
+    /// follow to a title request that appeared after this read started.
+    var cachedRequestId: String? = nil
+}
+
+/// A season's request state as the server reads it: what its missing
+/// cards offer, and the createRequest body that requests exactly it.
+struct EpisodeGapSeasonRequest: Decodable, Equatable {
+    enum State: String, FallbackDecodable {
+        case requestable
+        case requested
+        case none
+
+        static var fallback: Self { .none }
+    }
+
+    let state: State
+    let seasonNumber: Int
+    /// Present only when `state` is requestable.
+    let request: CreateRequestInput?
+    /// Set when `state` is requested. Older servers leave them out.
+    var requestedByViewer: Bool? = nil
+    var following: Bool? = nil
+    var tmdbId: Int? = nil
+
+    /// The title to follow when someone else requested the season. An
+    /// answer that does not say who requested it reads as the viewer's own.
+    var followableTmdbId: Int? {
+        state == .requested && requestedByViewer == false ? tmdbId : nil
+    }
+}
+
+/// A season of the series that no library has a file for.
+struct UnavailableSeason: Decodable, Hashable, Identifiable {
+    enum State: String, FallbackDecodable {
+        /// At least one episode aired before today.
+        case missing
+        /// Every dated episode airs today or later.
+        case upcoming
+        case unknown
+
+        static var fallback: Self { .unknown }
+    }
+
+    let contentId: String
+    let seasonNumber: Int
+    var title: String? = nil
+    @ArtworkURL var posterUrl: String? = nil
+    var posterThumbhash: String? = nil
+    let state: State
+    /// `YYYY-MM-DD`, the first of its dated episodes.
+    var firstAirDate: String? = nil
+    var airedEpisodeCount = 0
+
+    var id: String { contentId }
+
+    private enum CodingKeys: String, CodingKey {
+        case contentId, seasonNumber, title, posterUrl, posterThumbhash, state, firstAirDate, airedEpisodeCount
     }
 }

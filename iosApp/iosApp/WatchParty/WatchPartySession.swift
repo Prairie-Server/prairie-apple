@@ -27,13 +27,15 @@ final class WatchPartySession {
     private(set) var isLoadingPicker = false
     private(set) var playbackContext: WatchPartyPlaybackContext?
     private(set) var activity: WatchPartyActivity?
-    private(set) var countdown: WatchPartyUpNext?
+    private let countdownState = WatchPartyCountdown()
+    var countdown: WatchPartyUpNext? { countdownState.transition }
     private var pendingTitleChange: WatchPartyTitleChange?
     var wantsTitlePicker: Bool { pendingTitleChange?.state == .ready }
     @ObservationIgnored private var pendingControls: [String: WatchPartyControlReceipt] = [:]
     @ObservationIgnored private var seenActivity: [String] = []
     @ObservationIgnored private var activityTask: Task<Void, Never>?
     @ObservationIgnored private var startNotice = WatchPartyStartNotice()
+    @ObservationIgnored private var failureNotice = WatchPartyPlaybackFailureNotice()
     var hasUpgrades: Bool { capabilities?.partyUpgrades == true }
     func secondsRemaining(_ advance: WatchPartyUpNext, at date: Date) -> Int {
         advance.secondsRemaining(serverNow: date.addingTimeInterval(serverOffset))
@@ -268,6 +270,9 @@ final class WatchPartySession {
             votes = WatchPartyVotes()
             selectedItem = nil
             selectedItemUnavailable = false
+            // A failure belongs to the room it happened in, however that
+            // room was left.
+            failureNotice = WatchPartyPlaybackFailureNotice()
             picker = nil
             wasReplaced = false
             roomToken = response.roomAccessToken
@@ -422,7 +427,7 @@ final class WatchPartySession {
         activityTask = nil
         seenActivity = []
         activity = nil
-        countdown = nil
+        countdownState.clear()
         pendingTitleChange = nil
         closeSocketReceipts()
         startNotice = WatchPartyStartNotice()
@@ -644,7 +649,6 @@ final class WatchPartySession {
         if newEpoch {
             activityTask?.cancel()
             activity = nil
-            countdown = incoming.upNext
             startNotice = WatchPartyStartNotice()
             resetCommandState()
             stall.reset()
@@ -652,8 +656,7 @@ final class WatchPartySession {
             adapter = nil
             playbackContext = Self.playbackContext(for: incoming)
         }
-        if let advance = incoming.upNext { countdown = advance }
-        else if incoming.playbackState == .paused { countdown = nil }
+        countdownState.update(incoming, newEpoch: newEpoch, serverNow: Date().addingTimeInterval(serverOffset))
         if let adapter {
             adapter.canPlayPause = incoming.permitsPlayPause
             adapter.canSeek = incoming.permitsSeeking
@@ -685,8 +688,9 @@ final class WatchPartySession {
         adapter.onSnapshot = { [weak self, weak adapter] _ in
             guard let self, self.adapter === adapter else { return }
             self.applyPendingCommand()
+            if let adapter { self.withdrawFailureNoticeIfReady(adapter.snapshot) }
             if let adapter, !adapter.awaitsFirstFrame, self.room?.upNext == nil {
-                self.countdown = nil
+                self.countdownState.clear()
                 self.notifyStartedIfNeeded(adapter)
             }
         }
@@ -822,7 +826,7 @@ final class WatchPartySession {
                 guard owner == self.engagement, socketID == self.connectionID,
                       self.commands.pending?.commandId == command.commandId else { return }
                 if command.playbackState == .playing, self.room?.upNext == nil {
-                    self.countdown = nil
+                    self.countdownState.clear()
                 }
                 self.commands.complete(command.commandId)
                 self.lastCommandCompleted = Date()
@@ -1407,9 +1411,8 @@ final class WatchPartySession {
         selectedItemTask = Task { [weak self] in
             guard let self else { return }
             do {
-                // The room draws its backdrop across the whole window, like a detail hero.
                 let detail = try await self.api.catalogItem(id: contentId, libraryId: room.selectedLibraryId,
-                                                            artwork: await PrairieAPI.shared.artworkQuery(.detail, slotWidthsOnly: true), auth: auth)
+                                                            artwork: await PrairieAPI.shared.artworkQuery(.watchParty, slotWidthsOnly: true), auth: auth)
                 var item = WatchPartySelectedItem(detail)
                 // Servers with `episode_parent_artwork` already put the
                 // season or series poster on the episode.
@@ -1424,6 +1427,7 @@ final class WatchPartySession {
                 guard await self.validateIdentity(), owner == self.engagement, self.isEngaged, !Task.isCancelled,
                       self.room?.selectedContentId == contentId, self.room?.selectedLibraryId == room.selectedLibraryId else { return }
                 if let position = self.locallyStartedPosition { item.recordPlaybackProgress(position) }
+                if let preview = self.selectionPreview { item.keepBackdrop(of: preview) }
                 self.selectedItem = item
                 if self.selectionPreview?.contentId == contentId { self.selectionPreview = nil }
                 self.recentRoom?.selectedTitle = detail.title
@@ -1475,8 +1479,20 @@ final class WatchPartySession {
         }
     }
 
+    /// The room stops saying why a title cannot play once the player has it
+    /// ready, playing or paused as the room is
+    /// (``WatchPartyPlaybackFailureNotice``).
+    private func withdrawFailureNoticeIfReady(_ snapshot: WatchPartyPlaybackSnapshot) {
+        guard let session = snapshot.sessionId, snapshot.isReady,
+              !snapshot.isBuffering, !snapshot.isSeeking, !snapshot.isEnded,
+              failureNotice.ready(session: session, showing: errorMessage) else { return }
+        errorMessage = nil
+    }
+
     private func handlePlaybackFailure(reason: String?, message: String, context: WatchPartyPlaybackContext) {
-        errorMessage = selectedItemUnavailable ? AppLanguage.string(.watchPartyErrorTitleUnavailable) : message
+        let shown = selectedItemUnavailable ? AppLanguage.string(.watchPartyErrorTitleUnavailable) : message
+        errorMessage = shown
+        failureNotice.failed(shown, session: adapter?.snapshot.sessionId)
         guard supportsFallback, let reason, let fallback = WatchPartySourceFallbackReason(rawValue: reason),
               let auth, let room, room.selectionRevision == context.selectionRevision else { return }
         let owner = engagement
@@ -1491,5 +1507,42 @@ final class WatchPartySession {
                 self.accept(response.room, requestReceipt: receipt)
             } catch { /* Retain the original playback refusal when no fallback exists. */ }
         }
+    }
+}
+
+/// The server removes upNext before its scheduled command takes effect.
+/// Reveal the normal player at that anchor even if attachment or buffering
+/// delays local playback. Only the adapter can report a prepared start.
+@MainActor @Observable
+final class WatchPartyCountdown {
+    private(set) var transition: WatchPartyUpNext?
+    @ObservationIgnored private var release: Task<Void, Never>?
+
+    func update(_ room: WatchPartyRoom, newEpoch: Bool, serverNow: Date) {
+        if newEpoch || room.upNext != nil {
+            clear()
+            transition = room.upNext
+            return
+        }
+        guard transition != nil else { return }
+        let delay = room.anchorUpdatedAt.timeIntervalSince(serverNow)
+        guard room.playbackState == .playing, !room.isPaused, delay > 0 else {
+            clear()
+            return
+        }
+        // Repeated snapshots must not extend the original command lead.
+        guard release == nil else { return }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(delay))
+        release = Task { [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.clear()
+        }
+    }
+
+    func clear() {
+        release?.cancel()
+        release = nil
+        if transition != nil { transition = nil }
     }
 }

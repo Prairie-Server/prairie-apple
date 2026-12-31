@@ -2,6 +2,7 @@ import AetherEngine
 import AVFoundation
 import Combine
 import Foundation
+import OSLog
 #if os(iOS) || os(tvOS)
 import MediaPlayer
 import UIKit
@@ -89,7 +90,7 @@ final class AetherPlaybackController {
         /// Aether changed the player/session/route that owns system media.
         case systemMediaChanged
         /// Truthful external-video capability and active-route state.
-        case externalPlaybackChanged(supported: Bool)
+        case externalPlaybackChanged
     }
 
     enum SeekResult: Equatable {
@@ -127,6 +128,34 @@ final class AetherPlaybackController {
     /// at the old position; it stays here until a later `.landed` under its
     /// id, or the next load.
     private(set) var unlandedSeekID: UInt64?
+    private var stalledSeekID: UInt64?
+    /// The latest seek ran out of its budget and has still not landed.
+    var seekHasStalled: Bool { unlandedSeekID != nil && stalledSeekID == unlandedSeekID }
+    /// For ``syncReading`` and ``start(at:host:)``.
+    var itemClock = AetherItemClock()
+    var preparedStop: SyncStop?
+    var isStopPrepared = false
+    /// How long a Play takes to move the picture. The engine's own renderer
+    /// hardly varies.
+    var rendererPlayDelay = 0.25
+    var playerPlayDelay = 0.1
+    var timedStarts = AetherTimedStarts()
+    /// Where that renderer stands still, and since when.
+    var rendererStop: (time: Double, since: Double)?
+    /// Playback is no longer wanted. Every pause in the app goes through
+    /// ``pause()``, so a hold cannot outlast one.
+    var onPause: (() -> Void)?
+    /// The system took the sound away. Playback goes on after a call, but not
+    /// when headphones come off (`isOver`).
+    var onSoundLost: ((_ isOver: Bool) -> Void)?
+    /// A call or Siri has the sound. Unlike ``isAudioSessionInterrupted``, a
+    /// Play does not end this.
+    var isInterrupted = false
+    /// Headphones came off and stopped playback, until it is started again.
+    private(set) var isOutputGone = false
+    /// The engine goes on after an interruption only if it played before. One
+    /// that stood still for others was meant to play as well.
+    private var goesOnAfterInterruption = false
     /// The headers Aether holds for the active direct-play source, and which
     /// resolver answer installed them, so answers land in the order asked.
     private(set) var appliedRequestHeaders: [String: String] = [:]
@@ -152,7 +181,7 @@ final class AetherPlaybackController {
     /// publications can be scoped to the new epoch. It is not safe to use that
     /// spec for receiver policy until the corresponding load has committed:
     /// the engine may still be exposing the outgoing AVPlayer in between.
-    private var hasCommittedActiveLoad = false
+    private(set) var hasCommittedActiveLoad = false
     private var generation: UInt64 = 0
     private var subscriptions: Set<AnyCancellable> = []
     private var didPublishFirstFrame = false
@@ -178,6 +207,12 @@ final class AetherPlaybackController {
         didSet { if isRestoringTransport != oldValue { publish(.transportIntentChanged) } }
     }
     private var transportObservations: [NSKeyValueObservation] = []
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "org.prairieserver.prairie", category: "AetherPlayback"
+    )
+    private var receiverClockTask: Task<Void, Never>?
+    /// Within one load.
+    private var receiverClockRestarts = 0
     private var itemStallSubscription: AnyCancellable?
     private var itemErrorSubscription: AnyCancellable?
 
@@ -254,6 +289,16 @@ final class AetherPlaybackController {
             refreshExternalPlaybackState()
         }
     }
+    /// The load plays a plan on the Direct gateway. Its loopback URLs reach
+    /// no receiver, so the item is never handed to AirPlay; a route change
+    /// replans onto the regular path instead.
+    var holdsGatewayPlan = false {
+        didSet {
+            guard holdsGatewayPlan != oldValue else { return }
+            configureExternalPlaybackPolicy()
+            refreshExternalPlaybackState()
+        }
+    }
     private var desiredVolume: Float = 1
     private var muted = false
     private var aetherSubtitleIDByAppID: [Int64: Int] = [:]
@@ -301,9 +346,13 @@ final class AetherPlaybackController {
     /// AirPlay route before the successor load completes its own handoff.
     private var replacementExternalPlaybackPolicy: Bool?
     private var lastExternalPlaybackSupport = false
+    private var wasOnExternalScreen = false
     /// Whether the picture is on an AirPlay receiver rather than this
     /// display; read by the macOS display-sleep rule.
-    private var isExternalPlaybackActive = false
+    private(set) var isExternalPlaybackActive = false
+    /// The same for a start in step with other screens. A TV on HDMI counts as
+    /// external above, although it shows its own picture.
+    private(set) var syncOutput = AetherSyncOutput()
     #if os(macOS)
     /// Holds the display and the system awake while video plays on this
     /// Mac. The native route's AVPlayer was observed playing an on-screen
@@ -339,8 +388,13 @@ final class AetherPlaybackController {
     /// this controller outlives the edit. Audiobooks deliberately never route
     /// through here: their engine keeps Aether's default and always plays on
     /// in the background.
+    ///
+    /// A receiver's stream goes on whatever the choice, and paused too:
+    /// letting go of it here takes it off the TV.
     private func applyBackgroundPlaybackPreference() {
-        engine.backgroundPlaybackEnabled = PlayerSettings.shared.backgroundPlaybackEnabled
+        let isForReceiver = activeSpec?.isForReceiver == true
+        engine.backgroundPlaybackEnabled = isForReceiver || PlayerSettings.shared.backgroundPlaybackEnabled
+        engine.retainsVideoPipelineWhenBackgrounded = isForReceiver
     }
 
     /// Establishes load identity synchronously, before `AetherEngine.load` can
@@ -350,17 +404,27 @@ final class AetherPlaybackController {
         _ spec: AetherLoadSpec,
         shouldPlayWhenReady: Bool = true
     ) -> LoadEpoch {
+        // One stream after another on the same AirPlay receiver, as for other
+        // audio. Taking the receiver's permission away between them, or going
+        // on without a pause, leaves AVPlayer waiting for an item for good
+        // while the receiver plays on.
+        if activeSpec?.isForReceiver == true, spec.isForReceiver {
+            prepareForReplacement()
+        }
         generation &+= 1
         transportIntentGeneration &+= 1
         transportRestoreTask?.cancel()
         transportRestoreTask = nil
         self.shouldPlayWhenReady = shouldPlayWhenReady
         let epoch = LoadEpoch(rawValue: generation)
-        applyBackgroundPlaybackPreference()
         activeLoadEpoch = epoch
         unlandedSeekID = nil
+        itemClock = AetherItemClock()
+        preparedStop = nil
         hasCommittedActiveLoad = false
+        receiverClockRestarts = 0
         activeSpec = spec
+        applyBackgroundPlaybackPreference()
         appliedRequestHeaders = spec.options.httpHeaders
         assSubtitles.beginLoad(timelineOffset: spec.timeline.timelineOffsetSeconds)
         configureExternalPlaybackPolicy()
@@ -449,6 +513,13 @@ final class AetherPlaybackController {
             && (requiresExplicitTransportResume || spec.declaresEmbeddedTrackExtract)
         var options = spec.options
         if usesSubtitleOverlay { options.externalSubtitles = [] }
+        #if os(iOS)
+        await AetherAudioSessionOwnership.stopMixing()
+        guard epoch == activeLoadEpoch else { throw CancellationError() }
+        #endif
+        #if os(tvOS)
+        if channelDisplay.controlsDisplay { options.displayCriteriaOwner = .host }
+        #endif
         do {
             try await engine.load(
                 url: spec.sourceURL,
@@ -499,11 +570,24 @@ final class AetherPlaybackController {
         configureExternalPlaybackPolicy()
         refreshExternalPlaybackState()
         publishSystemMediaChanged()
+        publishFirstFrameOnceVisible(isReady: engine.hasFirstFrameReadyForDisplay)
+    }
+
+    /// The engine can have the first frame while the TV is still changing its
+    /// display mode and shows nothing. The load waits for that change, so the
+    /// frame counts, and the loading spinner ends, once the load is committed.
+    private func publishFirstFrameOnceVisible(isReady: Bool) {
+        guard isReady, hasCommittedActiveLoad, !didPublishFirstFrame else { return }
+        didPublishFirstFrame = true
+        publish(.firstFrame)
     }
 
     func play() {
+        waitForBuffer()
+        goesOnAfterInterruption = false
         shouldPlayWhenReady = true
         isAudioSessionInterrupted = false
+        isOutputGone = false
         // `beginLoad` installs spec/epoch before `engine.load` returns, and
         // that window looks identical to a background teardown: route `.none`,
         // session not ready. Reloading here would start a second `engine.load`
@@ -553,6 +637,32 @@ final class AetherPlaybackController {
         }
     }
 
+    /// A start that ``start(at:host:)`` times replaces any Play under way.
+    func beginSyncTransport() -> UInt64 {
+        shouldPlayWhenReady = true
+        isAudioSessionInterrupted = false
+        isOutputGone = false
+        transportIntentGeneration &+= 1
+        transportRestoreTask?.cancel()
+        transportRestoreTask = nil
+        return transportIntentGeneration
+    }
+
+    func isCurrentTransport(_ intent: UInt64) -> Bool { intent == transportIntentGeneration }
+
+    /// Stops the picture of a screen that is meant to play. No earlier start
+    /// or Play may move it again.
+    func holdForSync() {
+        shouldPlayWhenReady = true
+        transportIntentGeneration &+= 1
+        transportRestoreTask?.cancel()
+        transportRestoreTask = nil
+        engine.pause()
+    }
+
+    /// Plays once the call or Siri that has the sound is over.
+    func goOnAfterInterruption() { goesOnAfterInterruption = isInterrupted }
+
     /// The session behind an active load is gone and only a reload can bring
     /// it back — the state a backgrounded app returns to once Aether has run
     /// its wedge-safe teardown.
@@ -567,6 +677,17 @@ final class AetherPlaybackController {
         engine.videoRoute == .none && !engine.isSessionReady
     }
 
+    /// A load was committed and its session has since been torn down: only a
+    /// reload brings the picture back.
+    var isTransportTornDown: Bool {
+        hasCommittedActiveLoad && sessionRequiresRestore
+    }
+
+    /// A committed load whose session can take a seek now.
+    var hasReadyTransport: Bool {
+        hasCommittedActiveLoad && !sessionRequiresRestore
+    }
+
     /// Records a Play for the replacement load a replan is about to start,
     /// without resuming the outgoing transport at its old position.
     func playWhenReplacementLoads() {
@@ -575,10 +696,12 @@ final class AetherPlaybackController {
 
     func pause() {
         shouldPlayWhenReady = false
+        goesOnAfterInterruption = false
         transportIntentGeneration &+= 1
         transportRestoreTask?.cancel()
         transportRestoreTask = nil
         engine.pause()
+        onPause?()
     }
 
     func setVolume(_ volume: Float) {
@@ -616,7 +739,42 @@ final class AetherPlaybackController {
         publishSystemMediaChanged()
     }
 
+    #if os(tvOS)
+    let channelDisplay = ChannelDisplay()
+
+    func configureChannelDisplay(
+        rate: Bool, range: Bool, plan: PlaybackV3Plan?, version: FileVersion, dolbyVision: DolbyVisionHandling
+    ) {
+        if !channelDisplay.controlsDisplay, !rate || !range {
+            returnPictureMode()
+        }
+        let expected = ExpectedVideoPresentation(version)
+        let profile = plan?.source.dolbyVisionProfile ?? expected?.dolbyVisionProfile
+        let format = ChannelDisplayMode.outputFormat(
+            plan?.effectiveRecipe.dynamicRange ?? plan?.source.dynamicRange,
+            baseOnly: dolbyVision.resolved(forDolbyVisionProfile: profile) == .baseLayerOnly,
+            compatibility: plan?.source.dvBlCompatId ?? expected?.dolbyVisionCompatibilityID, profile: profile
+        )
+        channelDisplay.configure(
+            rate: rate, range: range,
+            fps: plan?.effectiveRecipe.frameRate ?? plan?.source.frameRate ?? expected?.frameRate,
+            format: format
+        )
+    }
+
+    /// Gives the TV its own picture mode back, before a load that asks for
+    /// none. Only a stop does that. The shared audio session stays.
+    func returnPictureMode() {
+        guard AetherDisplayContext.holdsPictureMode else { return }
+        engine.stop(resetDisplayCriteria: true, finalTeardown: false)
+    }
+    #endif
+
     var isPaused: Bool { engine.state != .playing }
+
+    /// Another screen shows the video: an AirPlay receiver or a cabled
+    /// display. False for an AirPlay speaker, which takes only the sound.
+    var isOnExternalScreen: Bool { engine.currentAVPlayer?.isExternalPlaybackActive == true }
 
     #if os(iOS) || os(tvOS)
     /// Aether's player-scoped native-video session. It appears only after a
@@ -959,7 +1117,8 @@ final class AetherPlaybackController {
     /// Bind a picker row to a stream already in the current demuxer. Validate
     /// the actual inventory before replacing a possible extracted-file alias.
     @discardableResult
-    func registerEmbeddedSubtitleTrack(streamIndex: Int, codec: String, appTrackID: Int64) -> Bool {
+    func registerEmbeddedSubtitleTrack(streamIndex: Int, codec: String, appTrackID: Int64,
+                                       fontRequest: URLRequest? = nil) -> Bool {
         guard containsEmbeddedSubtitleTrack(streamIndex: streamIndex, codec: codec) else { return false }
         if let previous = aetherSubtitleIDByAppID[appTrackID], previous != streamIndex {
             appSubtitleIDByAetherID.removeValue(forKey: previous)
@@ -970,6 +1129,10 @@ final class AetherPlaybackController {
         aetherSubtitleIDByAppID[appTrackID] = streamIndex
         appSubtitleIDByAetherID[streamIndex] = appTrackID
         externalSubtitleSources[appTrackID] = nil
+        if let fontRequest {
+            assSubtitles.registerFontRequest(fontRequest, trackID: streamIndex,
+                                            authorization: activeSpec?.subtitleRequestAuthorization(for: fontRequest.url))
+        }
         return true
     }
 
@@ -1069,14 +1232,42 @@ final class AetherPlaybackController {
         return sources
     }
 
-    func seek(toSourceTime sourceSeconds: Double) async -> SeekResult {
+    private var preconnectedAt: ContinuousClock.Instant?
+
+    /// Opens the stream's connections while the server still plans the start.
+    /// A pinned local route has its own origin and trust, and is close enough
+    /// not to need this.
+    func preconnect() {
+        guard LocalRoute.active == nil,
+              preconnectedAt.map({ ContinuousClock.now - $0 > .seconds(10) }) ?? true,
+              let server = ServerRegistry.shared.activeServer.flatMap({ URL(string: $0.url) }) else { return }
+        preconnectedAt = .now
+        AetherEngine.preconnect(to: server.appending(path: ConnectionMonitor.healthPath))
+    }
+
+    /// Starts the TV's mode switch for `version` before its plan and source
+    /// are open, so the switch runs beside them instead of after them. The
+    /// load that follows takes the switch over, and corrects it if the source
+    /// turns out different; `stop()` puts the display back if none follows.
+    func prepareDisplay(for version: FileVersion, dolbyVisionHandling: DolbyVisionHandling, hdrEnabled: Bool) {
+        #if os(tvOS)
+        guard hdrEnabled, AetherDisplayContext.matchContentEnabled,
+              let expected = ExpectedVideoPresentation(version) else { return }
+        engine.prepareDisplay(for: expected, options: LoadOptions(dolbyVisionHandling: dolbyVisionHandling))
+        #endif
+    }
+
+    /// `tolerance` lets a skip land on a nearby picture that needs no decode
+    /// run-up; 0 lands on the exact position.
+    func seek(toSourceTime sourceSeconds: Double, tolerance: Double = 0) async -> SeekResult {
         guard let timeline = activeSpec?.timeline else {
             return .requiresReplan(sourceSeconds: max(0, sourceSeconds))
         }
         switch timeline.seekDisposition(forSourceTime: sourceSeconds) {
         case .local(let playerSeconds):
             let seekGeneration = generation
-            await engine.seek(to: playerSeconds)
+            waitForBuffer()
+            await engine.seek(to: playerSeconds, tolerance: tolerance)
             guard seekGeneration == generation else {
                 return .requiresReplan(sourceSeconds: max(0, sourceSeconds))
             }
@@ -1089,6 +1280,9 @@ final class AetherPlaybackController {
     }
 
     func stop() {
+        #if os(tvOS)
+        channelDisplay.clear()
+        #endif
         invalidateActiveLoad()
         shouldPlayWhenReady = false
         // Leaving video is the app's last use of the shared `AVAudioSession` unless an
@@ -1119,6 +1313,8 @@ final class AetherPlaybackController {
         transportRestoreTask = nil
         activeLoadEpoch = nil
         unlandedSeekID = nil
+        itemClock = AetherItemClock()
+        preparedStop = nil
         hasCommittedActiveLoad = false
         activeSpec = nil
         configureExternalPlaybackPolicy()
@@ -1276,16 +1472,18 @@ final class AetherPlaybackController {
                     unlandedSeekID = event.id
                 case .landed:
                     if unlandedSeekID == event.id { unlandedSeekID = nil }
-                case .stalled, .superseded, .rejected:
-                    // A stalled seek can still land later under its id; a
-                    // superseding one has already replaced it with `.began`.
+                case .stalled:
+                    // It can still land later under its id.
+                    stalledSeekID = event.id
+                case .superseded, .rejected:
+                    // A superseding seek has already replaced it with `.began`.
                     break
                 }
             }
             .store(in: &subscriptions)
 
         engine.clock.$currentTime
-            .sink { [weak self] time in self?.publish(.playerTime(time)) }
+            .sink { [weak self] time in self?.clockTicked(time) }
             .store(in: &subscriptions)
 
         engine.$duration
@@ -1311,9 +1509,7 @@ final class AetherPlaybackController {
 
         engine.$hasFirstFrameReadyForDisplay
             .sink { [weak self] ready in
-                guard let self, ready, !didPublishFirstFrame else { return }
-                didPublishFirstFrame = true
-                publish(.firstFrame)
+                self?.publishFirstFrameOnceVisible(isReady: ready)
             }
             .store(in: &subscriptions)
 
@@ -1444,21 +1640,52 @@ final class AetherPlaybackController {
             .store(in: &subscriptions)
         #endif
 
+        #if os(iOS)
+        // A display can come and go while the sound stays where it is.
+        NotificationCenter.default.publisher(for: UIScreen.didConnectNotification)
+            .merge(with: NotificationCenter.default.publisher(for: UIScreen.didDisconnectNotification))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.externalPlaybackPolicyGuard.apply()
+                self?.refreshExternalPlaybackState()
+            }
+            .store(in: &subscriptions)
+        #endif
+
         #if os(iOS) || os(tvOS)
         NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
-            .sink { [weak self] _ in self?.refreshExternalPlaybackState() }
+            .sink { [weak self] notification in
+                // It does not arrive on the main thread.
+                Task { @MainActor in
+                    self?.externalPlaybackPolicyGuard.apply()
+                    self?.refreshExternalPlaybackState()
+                }
+                let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+                let previous = notification.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
+                let gone = previous?.outputs.map(\.portType)
+                guard reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue,
+                      gone.map(AetherSyncOutput.pauses(withoutPorts:)) ?? true else { return }
+                Task { @MainActor in
+                    self?.isOutputGone = true
+                    self?.onSoundLost?(true)
+                }
+            }
             .store(in: &subscriptions)
         NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
             .sink { [weak self] notification in
                 guard let self else { return }
                 let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-                if raw == AVAudioSession.InterruptionType.began.rawValue {
+                isInterrupted = raw == AVAudioSession.InterruptionType.began.rawValue
+                if isInterrupted {
                     isAudioSessionInterrupted = true
+                    onSoundLost?(false)
                 } else if let options = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
                           AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) {
                     // The engine resumes; without that the viewer plays again.
                     isAudioSessionInterrupted = false
+                    if goesOnAfterInterruption { play() }
                 }
+                if !isInterrupted { goesOnAfterInterruption = false }
                 guard requiresExplicitTransportResume else { return }
                 let wasInterrupted = isTransportInterrupted
                 audioInterrupted = raw == AVAudioSession.InterruptionType.began.rawValue
@@ -1521,11 +1748,15 @@ final class AetherPlaybackController {
     private func bindNativeTransport(to player: AVPlayer?) {
         transportObservations.forEach { $0.invalidate() }
         transportObservations = []
-        defer { publish(.nativeTransportChanged) }
+        defer {
+            watchReceiverClock()
+            publish(.nativeTransportChanged)
+        }
         guard let player else { return }
         let changed: (AVPlayer) -> Void = { [weak self] player in
             Task { @MainActor [weak self, weak player] in
                 guard let self, let player, self.observedPlayer === player else { return }
+                self.watchReceiverClock()
                 self.publish(.nativeTransportChanged)
             }
         }
@@ -1534,6 +1765,53 @@ final class AetherPlaybackController {
             player.observe(\.reasonForWaitingToPlay, options: [.new]) { player, _ in changed(player) },
             player.observe(\.currentItem, options: [.new]) { player, _ in changed(player) },
         ]
+    }
+
+    /// AVPlayer can wait for good while a receiver plays: after AirPlay drops
+    /// and comes back as an item starts, which iOS does to a TV that was not
+    /// chosen as one for films, and after a TV is chosen in the player. The
+    /// clock then stands still here, and with it the position, the controls
+    /// and the lock screen. Play it again: the receiver keeps its item and
+    /// its place.
+    private func watchReceiverClock() {
+        guard observedPlayer?.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+              activeSpec?.isForReceiver == true else {
+            receiverClockTask?.cancel()
+            receiverClockTask = nil
+            return
+        }
+        guard receiverClockTask == nil else { return }
+        receiverClockTask = Task { @MainActor [weak self] in
+            var stoodFor = 0
+            while true {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { return }
+                stoodFor = self.receiverClockStandsStill ? stoodFor + 1 : 0
+                guard stoodFor >= 3, self.receiverClockRestarts < 3 else { continue }
+                stoodFor = 0
+                self.receiverClockRestarts += 1
+                Self.logger.info("The receiver plays and the clock here stands still: playing again (\(self.receiverClockRestarts, privacy: .public))")
+                self.engine.pause()
+                self.engine.play()
+            }
+        }
+    }
+
+    private var receiverClockStandsStill: Bool {
+        guard hasCommittedActiveLoad, shouldPlayWhenReady, !isInterrupted, isOnExternalScreen,
+              let player = observedPlayer, player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+              let item = player.currentItem else { return false }
+        // Not while the receiver itself runs out of media.
+        return item.status == .readyToPlay && item.isPlaybackLikelyToKeepUp
+    }
+
+    /// A load brings its timeline before the engine lets go of the outgoing
+    /// stream. That one's last ticks say nothing about a place on the new one.
+    /// Internal for tests.
+    func clockTicked(_ time: Double) {
+        syncClockTicked(time)
+        guard hasCommittedActiveLoad else { return }
+        publish(.playerTime(time))
     }
 
     private func bindItemStalls(to item: AVPlayerItem?) {
@@ -1601,27 +1879,50 @@ final class AetherPlaybackController {
     private func externalPlaybackPolicy(for player: AVPlayer) -> Bool? {
         guard observedPlayer === player,
               engine.currentAVPlayer === player else { return nil }
-        return permitsExternalPlayback && Self.externalPlaybackAllowed(
+        return permitsExternalPlayback && !holdsGatewayPlan && Self.externalPlaybackAllowed(
             activePolicy: externalPlaybackIsReceiverFetchable,
             preservedReplacementPolicy: replacementExternalPlaybackPolicy,
             preservedPolicyIsReceiverSafe: preservedReplacementPolicyIsReceiverSafe
         )
     }
 
-    /// A loopback route is receiver-reachable through Aether's AirPlay host
-    /// rewrite. A remote-HLS bypass is receiver-fetchable only without custom
-    /// request headers; AVURLAsset headers stay on the sending device and are
-    /// not credentials an AirPlay receiver can reproduce.
+    #if os(iOS)
+    /// A display on a cable. Its sound may go elsewhere, such as to Bluetooth
+    /// headphones, so the audio route alone does not tell. Screen mirroring
+    /// over AirPlay also connects a screen, and takes the sound with it.
+    nonisolated static func hasCabledDisplay(screenCount: Int, audioPorts: [AVAudioSession.Port]) -> Bool {
+        screenCount > 1 && !audioPorts.contains(.airPlay)
+    }
+    #endif
+
+    /// An AirPlay receiver only ever gets media it fetches from the server
+    /// itself: server HLS on a signed URL, without request headers, which
+    /// stay on the sending device. Aether's own loopback stream may still go
+    /// to a display on a cable, which this device feeds.
     private var externalPlaybackIsReceiverFetchable: Bool {
-        guard permitsExternalPlayback, hasCommittedActiveLoad, activeSpec != nil else { return false }
+        guard permitsExternalPlayback, !holdsGatewayPlan, hasCommittedActiveLoad, activeSpec != nil else { return false }
         switch engine.videoRoute {
         case .loopback:
-            return true
+            return loopbackMayLeaveThisDevice
         case .remoteBypass:
             return activeSpec?.options.httpHeaders.isEmpty == true
         case .none, .software, .audio:
             return false
         }
+    }
+
+    /// Aether's own stream, which this device serves, goes to no receiver.
+    private var loopbackMayLeaveThisDevice: Bool {
+        #if os(iOS)
+        Self.hasCabledDisplay(
+            screenCount: UIScreen.screens.count,
+            audioPorts: AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
+        )
+        #elseif os(macOS)
+        false
+        #else
+        true
+        #endif
     }
 
     /// The outgoing player policy can survive only when the successor can use
@@ -1630,8 +1931,10 @@ final class AetherPlaybackController {
     /// `beginLoad` installs the successor spec, before Aether swaps the item on
     /// its retained AVPlayer.
     private var preservedReplacementPolicyIsReceiverSafe: Bool {
-        guard activeSpec?.options.nativeRemoteHLS == true else { return true }
-        return activeSpec?.options.httpHeaders.isEmpty == true
+        // Between two loads the outgoing item is still the one attached.
+        guard let activeSpec else { return true }
+        guard activeSpec.options.nativeRemoteHLS else { return loopbackMayLeaveThisDevice }
+        return activeSpec.options.httpHeaders.isEmpty
     }
 
     nonisolated static func externalPlaybackAllowed(
@@ -1646,10 +1949,18 @@ final class AetherPlaybackController {
     private func refreshExternalPlaybackState() {
         let player = engine.currentAVPlayer
         let playerIsActive = player?.isExternalPlaybackActive == true
+        #if os(iOS) || os(tvOS)
+        let ports = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
+        let isExternalOutputRoute = ports.contains(.airPlay) || ports.contains(.HDMI)
+        syncOutput = AetherSyncOutput(player: player, ports: ports)
+        #else
+        let isExternalOutputRoute = false
+        syncOutput = AetherSyncOutput(player: player)
+        #endif
         let isNativeVideoRoute = engine.videoRoute == .loopback
             || engine.videoRoute == .remoteBypass
         let routeIsActive = playerIsActive
-            || (isNativeVideoRoute && Self.isExternalOutputRoute)
+            || (isNativeVideoRoute && isExternalOutputRoute)
         let allowed = Self.externalPlaybackAllowed(
             activePolicy: externalPlaybackIsReceiverFetchable,
             preservedReplacementPolicy: replacementExternalPlaybackPolicy,
@@ -1660,9 +1971,10 @@ final class AetherPlaybackController {
         #if os(macOS)
         refreshDisplaySleepPrevention()
         #endif
-        guard supported != lastExternalPlaybackSupport else { return }
+        guard supported != lastExternalPlaybackSupport || playerIsActive != wasOnExternalScreen else { return }
         lastExternalPlaybackSupport = supported
-        onControllerEvent?(.externalPlaybackChanged(supported: supported))
+        wasOnExternalScreen = playerIsActive
+        onControllerEvent?(.externalPlaybackChanged)
     }
 
     private func publishSystemMediaChanged() {
@@ -1673,16 +1985,6 @@ final class AetherPlaybackController {
         guard let activeLoadEpoch,
               epoch == nil || epoch == activeLoadEpoch else { return }
         onEvent?(ScopedEvent(epoch: activeLoadEpoch, event: event))
-    }
-
-    private static var isExternalOutputRoute: Bool {
-        #if os(iOS) || os(tvOS)
-        AVAudioSession.sharedInstance().currentRoute.outputs.contains {
-            $0.portType == .airPlay || $0.portType == .HDMI
-        }
-        #else
-        false
-        #endif
     }
 }
 
@@ -1713,6 +2015,26 @@ enum AetherPlayIntent {
         return sessionRequiresRestore ? .restoreThenPlay : .play
     }
 }
+
+#if os(iOS)
+extension AetherAudioSessionOwnership {
+    /// Makes the audio session Prairie's own before something plays. The remote
+    /// and the AirPlay list let it mix with other apps, and Aether keeps the
+    /// options of a session that is set to play. iOS shows nothing that mixes
+    /// on the lock screen or in Control Center.
+    static func stopMixing() async {
+        // Off the main actor: the system can take its time to answer.
+        await Task.detached {
+            let session = AVAudioSession.sharedInstance()
+            guard session.category == .playback, session.categoryOptions.contains(.mixWithOthers) else { return }
+            try? session.setCategory(
+                .playback, mode: session.mode, policy: session.routeSharingPolicy,
+                options: session.categoryOptions.subtracting(.mixWithOthers)
+            )
+        }.value
+    }
+}
+#endif
 
 extension AetherAudioSessionOwnership.Claim {
     /// A claim that reports its engine's live audio activity.

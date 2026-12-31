@@ -72,14 +72,12 @@ private struct ControlRequestBox: Identifiable {
 enum DetailRemoteControlAction: Equatable {
     /// Cast the page's item to a TV.
     case playOnTV
-    /// Open the remote for the TV already playing.
-    case showRemote
-    /// Pick a TV to control.
+    /// Show what plays and the TVs to control.
     case pickTV
 
     /// An engaged TV already takes the page's Play button, which asks
     /// before replacing what the TV has on. Its Remote button therefore
-    /// opens the remote and never sends the page's item.
+    /// shows what plays and never sends the page's item.
     ///
     /// With no TV engaged, a fetched movie or episode leaf casts itself; its
     /// primary item maps to a single playback request. Series, season and
@@ -87,7 +85,7 @@ enum DetailRemoteControlAction: Equatable {
     /// files or tracks, so until the fetched detail replaces it the page
     /// acts as if it had none.
     static func forTap(detail: ItemDetail?, isProvisional: Bool, remotePlaybackEngaged: Bool) -> Self {
-        if remotePlaybackEngaged { return .showRemote }
+        if remotePlaybackEngaged { return .pickTV }
         if let detail, !isProvisional,
            !detail.isAudiobook, detail.type != "season", detail.type != "series" {
             return .playOnTV
@@ -126,10 +124,6 @@ struct PhoneDetailScrollGlassTiming: Equatable {
         strip: 200...300,
         title: 300...370
     )
-
-    static func forHero(isExpanded: Bool) -> Self {
-        isExpanded ? .expanded : .compact
-    }
 }
 
 /// Static top-control layout. Scroll progress is read only by the tiny opacity
@@ -145,12 +139,8 @@ struct PhoneDetailTopChrome: View {
     let onLeadingTap: () -> Void
     let trailingSystemName: String?
     let onTrailingTap: (() -> Void)?
-    /// Set while a TV is engaged: the trailing button turns into a solid
-    /// disc that opens this menu instead of running `onTrailingTap`.
-    var trailingEngagedMenu: PrairieControlEngagedMenuItems? = nil
-    /// Replaces the buttons' usual inset (18pt from the sides, 9pt from the
-    /// top) with one distance from both, to sit them in a split page's sidebar.
-    var cornerInset: CGFloat? = nil
+    /// The trailing button is a solid disc while a TV is engaged.
+    var control: PrairieControlClient? = nil
     /// On a split detail page (Open iPhone Duo landscape / wide iPad), keeps
     /// Close and Remote paired inside the top of the leading glass sidebar
     /// instead of stranding Remote across the backdrop on the far trailing edge.
@@ -173,11 +163,8 @@ struct PhoneDetailTopChrome: View {
     @Environment(\.detailPageWidthHint) private var pageWidthHint
     @Environment(\.detailIsPadVideo) private var isPadVideo
     @Environment(\.detailUsesDuoPortraitArtwork) private var usesDuoPortraitArtwork
-    @Environment(\.layoutDirection) private var layoutDirection
-    #if os(iOS)
     @State private var statusColumn: StatusColumnLayout?
     @Environment(\.prairieVerticalToolbarEdge) private var verticalToolbarEdge
-    #endif
 
     /// Follows the hero's own compact/expanded choice, so the soft edge and
     /// the title arrive as that hero's title scrolls away.
@@ -191,11 +178,11 @@ struct PhoneDetailTopChrome: View {
         ) {
             return usesDuoPortraitArtwork ? .compact : .centered
         }
-        return .forHero(isExpanded: PhoneDetailHeroLayout.usesExpandedLayout(
+        return PhoneDetailHeroLayout.usesExpandedLayout(
             availableWidth: layoutWidth,
             horizontalSizeClass: horizontalSizeClass,
             verticalSizeClass: verticalSizeClass
-        ))
+        ) ? .expanded : .compact
     }
 
     /// The measured width, else the presenter's hint until it is measured.
@@ -214,9 +201,7 @@ struct PhoneDetailTopChrome: View {
             PhoneDetailScrollTitle(
                 title: title,
                 timing: scrollGlass,
-                scrollState: scrollState,
-                topInset: cornerInset == nil ? buttonsTopInset : 9,
-                horizontalInset: 96
+                scrollState: scrollState
             )
 
             if pairsTrailingInSplitSidebar {
@@ -240,12 +225,16 @@ struct PhoneDetailTopChrome: View {
                     .padding(.horizontal, PhoneDetailHeroLayout.splitSidebarButtonInset)
                     .frame(width: splitSidebarWidth ?? PhoneDetailHeroLayout.splitSidebarWidth(forPageWidth: layoutWidth))
                     .padding(.leading, PhoneDetailHeroLayout.splitSidebarMargin)
-                    .padding(.top, cornerInset ?? PhoneDetailHeroLayout.splitCloseButtonInset)
+                    .padding(.top, PhoneDetailHeroLayout.splitCloseButtonInset)
 
                     Spacer(minLength: 0)
                 }
             }
         }
+        // Span the page even when there is nothing to draw. Beside the status
+        // column the edge and title are hidden. An empty stack would not reach
+        // the column, so they would show again, and the layout never settles.
+        .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { width in
@@ -259,7 +248,6 @@ struct PhoneDetailTopChrome: View {
         } action: { inset in
             topSafeAreaInset = inset
         }
-        #if os(iOS)
         .onGeometryChange(for: StatusColumnLayout?.self) { proxy in
             StatusColumnLayout(safeArea: proxy.safeAreaInsets)
         } action: { column in
@@ -291,63 +279,38 @@ struct PhoneDetailTopChrome: View {
                 }
             }
         }
-        #endif
         .zIndex(20)
     }
 
-    private var buttonsTopInset: CGFloat {
-        cornerInset ?? 9
-    }
-
     private var usesNativeBarNavigation: Bool {
-        #if os(iOS)
         !pairsTrailingInSplitSidebar
-        #else
-        false
-        #endif
     }
 
     /// Beside the iPhone Duo's vertical bar edge no soft edge runs across the
     /// top: it would end at the column in a hard edge.
     private var isBesideStatusColumn: Bool {
-        #if os(iOS)
         verticalToolbarEdge != nil || statusColumn != nil
-        #else
-        false
-        #endif
     }
 
     @ViewBuilder
     private var trailingButton: some View {
-        if let trailingSystemName, let trailingEngagedMenu {
-            Menu {
-                trailingEngagedMenu
-            } label: {
-                controlIcon(systemName: trailingSystemName, size: 16, isActive: true)
-            }
-            .menuStyle(.borderlessButton)
-            .prairieControlEngagedAccessibility(trailingEngagedMenu.controller)
-        } else if let trailingSystemName, let onTrailingTap {
+        if let trailingSystemName, let control, let onTrailingTap {
             Button(action: onTrailingTap) {
-                controlIcon(systemName: trailingSystemName, size: 16)
+                controlIcon(systemName: trailingSystemName, size: 16, isActive: control.remotePlaybackEngaged)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(.detailRemoteControl))
+            .prairieControlAccessibility(control)
         }
     }
 
-    #if os(iOS)
     @ViewBuilder
     private var statusColumnToolbarTrailingButton: some View {
-        if let trailingSystemName, trailingEngagedMenu != nil || onTrailingTap != nil {
+        if let trailingSystemName, let control, let onTrailingTap {
             DetailRemoteToolbarButton(control: DetailRemoteControl(
-                systemName: trailingSystemName,
-                engagedMenu: trailingEngagedMenu,
-                onTap: onTrailingTap ?? {}
+                systemName: trailingSystemName, controller: control, onTap: onTrailingTap
             ))
         }
     }
-    #endif
 
     /// `isActive` swaps the glass for a solid disc with a dark glyph, the
     /// same inverted look the top bar's Remote button takes while a TV is
@@ -445,9 +408,6 @@ private struct PhoneDetailScrollTitle: View {
     let title: String
     let timing: PhoneDetailScrollGlassTiming?
     let scrollState: PhoneDetailScrollState
-    /// Level with the floating buttons.
-    let topInset: CGFloat
-    let horizontalInset: CGFloat
 
     @ViewBuilder
     var body: some View {
@@ -458,13 +418,14 @@ private struct PhoneDetailScrollTitle: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
-                .padding(.horizontal, horizontalInset)
+                .padding(.horizontal, 96)
                 .frame(
                     maxWidth: .infinity,
                     minHeight: PrairieTheme.topBarIconHitSize,
                     alignment: .center
                 )
-                .padding(.top, topInset)
+                // Level with the floating buttons.
+                .padding(.top, 9)
                 .opacity(progress)
                 .allowsHitTesting(false)
                 .accessibilityHidden(progress < 0.5)
@@ -491,14 +452,13 @@ private func phoneDetailSmoothProgress(
     return progress * progress * (3 - (2 * progress))
 }
 
-/// The detail page's Remote control in a native toolbar: the glyph, the
-/// engaged TV's menu, or what a tap does with no TV engaged.
+/// The detail page's Remote control in a native toolbar.
 struct DetailRemoteControl {
     let systemName: String
-    let engagedMenu: PrairieControlEngagedMenuItems?
+    let controller: PrairieControlClient
     let onTap: () -> Void
 
-    var isEngaged: Bool { engagedMenu != nil }
+    @MainActor var isEngaged: Bool { controller.remotePlaybackEngaged }
 }
 
 extension EnvironmentValues {
@@ -507,24 +467,15 @@ extension EnvironmentValues {
     @Entry var detailDuoRemoteControl: DetailRemoteControl? = nil
 }
 
-/// Remote as a native toolbar item: the engaged TV's menu, else a button.
+/// Remote as a native toolbar item.
 struct DetailRemoteToolbarButton: View {
     let control: DetailRemoteControl
 
     var body: some View {
-        if let engagedMenu = control.engagedMenu {
-            Menu {
-                engagedMenu
-            } label: {
-                Label(.detailRemoteControl, systemImage: control.systemName)
-            }
-            .prairieControlEngagedAccessibility(engagedMenu.controller)
-        } else {
-            Button(action: control.onTap) {
-                Label(.detailRemoteControl, systemImage: control.systemName)
-            }
-            .accessibilityLabel(Text(.detailRemoteControl))
+        Button(action: control.onTap) {
+            Label(.detailRemoteControl, systemImage: control.systemName)
         }
+        .prairieControlAccessibility(control.controller)
     }
 }
 #endif
@@ -677,10 +628,6 @@ private struct ItemDetailPhoneContent: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.locale) private var locale
     #if os(iOS)
-    /// The iPhone Duo's status column beside the page, where the TV remote
-    /// covers the window and the Remote button moves into the column.
-    @State private var statusColumn: StatusColumnLayout?
-    private var isBesideStatusColumn: Bool { statusColumn != nil }
     @Environment(PrairieControlClient.self) private var prairieControl
     @State private var controlRequestBox: ControlRequestBox?
     /// The cast button's in-flight watch-state read. A second tap replaces it.
@@ -690,13 +637,15 @@ private struct ItemDetailPhoneContent: View {
     /// opens immediately after the picker sheet finishes dismissing while
     /// connect + handoff are already running in parallel.
     @State private var shouldOpenRemoteAfterPickerDismiss = false
+    /// The same for an AirPlay TV: the player opens once the sheet is gone.
+    @State private var airPlayRequest: PrairieControlPlaybackRequest?
 
     private var seriesSelection: SeriesDetailContext? {
         guard viewModel.detail?.type == "series" else { return nil }
         return SeriesDetailContext(
             seriesContentId: contentId,
             episodeContentId: selectedSeriesEpisodeId,
-            seasonNumber: viewModel.selectedSeason?.seasonNumber
+            seasonNumber: viewModel.reloadSeasonNumber
         )
     }
 
@@ -704,6 +653,7 @@ private struct ItemDetailPhoneContent: View {
     /// view, whichever is on top (`ItemDetailRemotePlaybackPresentation`).
     private var isShowingControl: Bool {
         controlRequestBox != nil || isShowingControlPicker || prairieControl.isShowingRemoteControl
+            || PrairieRemoteDevices.shared.showsPicker
     }
     #endif
     @Environment(AppRouter.self) private var router
@@ -761,7 +711,7 @@ private struct ItemDetailPhoneContent: View {
         }
         .themeMusic(
             viewModel.detail?.themes,
-            seasonContentId: isSeriesPage ? viewModel.selectedSeason?.contentId : nil,
+            seasonContentId: isSeriesPage ? viewModel.themeSeasonContentId : nil,
             // A series page waits for its seasons, so a season that owns a
             // theme never opens on a burst of the series' one.
             isLoading: viewModel.detail == nil || viewModel.isDetailProvisional
@@ -771,9 +721,7 @@ private struct ItemDetailPhoneContent: View {
         .onChange(of: PlaybackConnection.shared.tier) { previousTier, _ in
             reconcileTracksAfterConnectionChange(previousTier: previousTier)
         }
-        #if !os(tvOS)
         .task(id: contentId) { await DownloadManager.shared.ensureCapability() }
-        #endif
         .task(id: contentId) {
             // Returning from the player restarts this task. Keep the episode
             // and season the page was showing instead of the entry context.
@@ -817,10 +765,14 @@ private struct ItemDetailPhoneContent: View {
             if isReturning {
                 // Read after the wait, so a Series return that arrived during
                 // it keeps the season it chose.
-                viewModel.initialResumeSeasonNumber = viewModel.selectedSeason?.seasonNumber
+                viewModel.initialResumeSeasonNumber = viewModel.reloadSeasonNumber
                     ?? viewModel.initialResumeSeasonNumber
             }
             await viewModel.loadDetail(contentId: contentId)
+            // A video this page plays comes from the server, so a direct
+            // path can be ready by the time Play is pressed. Audiobooks play
+            // on the regular path and wake nothing.
+            if viewModel.detail?.isAudiobook == false { DirectConnections.shared.noteDetailOpened() }
             reseedSubtitleOverride()
         }
         .onAppear {
@@ -855,7 +807,7 @@ private struct ItemDetailPhoneContent: View {
             playerCleanupGeneration = nil
             Task {
                 await PlayerCleanupBarrier.waitForCleanup(of: cleanupGeneration)
-                viewModel.initialResumeSeasonNumber = viewModel.selectedSeason?.seasonNumber
+                viewModel.initialResumeSeasonNumber = viewModel.reloadSeasonNumber
                     ?? viewModel.initialResumeSeasonNumber
                 await viewModel.loadDetail(contentId: contentId)
                 // A track picked inside the player persisted server-side and
@@ -936,21 +888,13 @@ private struct ItemDetailPhoneContent: View {
         .environment(\.detailIsPadVideo, isPadVideo)
         .environment(\.detailUsesDuoPortraitArtwork, usesDuoPortraitArtwork)
         .onGeometryChange(for: PhoneDetailSplitChromeMetrics.self) { proxy in
-            PhoneDetailSplitChromeMetrics.resolve(
-                pageSize: proxy.size,
-                verticalSizeClass: verticalSizeClass,
-                activeFold: ActiveFoldDivision.from(proxy)
-            )
+            PhoneDetailSplitChromeMetrics.resolve(in: proxy, verticalSizeClass: verticalSizeClass)
         } action: { metrics in
             splitSidebarWidth = metrics.isSplitSidebar ? metrics.sidebarWidth : nil
         }
-        .onGeometryChange(for: StatusColumnLayout?.self) { proxy in
-            StatusColumnLayout(safeArea: proxy.safeAreaInsets)
-        } action: { column in
-            statusColumn = column
-        }
         .sheet(item: $controlRequestBox, onDismiss: {
             router.refitItemDetail()
+            playOverAirPlayIfChosen()
             if shouldOpenRemoteAfterPickerDismiss {
                 shouldOpenRemoteAfterPickerDismiss = false
                 if prairieControl.errorMessage != nil {
@@ -966,7 +910,8 @@ private struct ItemDetailPhoneContent: View {
                 onStartPlay: { target, request in
                     shouldOpenRemoteAfterPickerDismiss = true
                     prairieControl.startPlay(on: target, request: request, presentRemote: false)
-                }
+                },
+                onPlayOverAirPlay: { airPlayRequest = $0 }
             )
         }
         .sheet(isPresented: $isShowingControlPicker, onDismiss: { router.refitItemDetail() }) {
@@ -975,6 +920,9 @@ private struct ItemDetailPhoneContent: View {
         // Refitting the detail would discard these, so it waits for them.
         .onChange(of: isShowingControl) { _, showing in
             router.itemDetailShowsControl = showing
+        }
+        .onChange(of: PrairieRemoteDevices.shared.showsPicker) { _, showing in
+            if !showing { Task { router.refitItemDetail() } }
         }
         .onChange(of: seriesSelection) { _, selection in
             if let selection { onSeriesSelection?(selection) }
@@ -1006,8 +954,7 @@ private struct ItemDetailPhoneContent: View {
                 ? "appletvremote.gen4.fill"
                 : "appletvremote.gen4",
             onTrailingTap: handleRemoteControlTap,
-            trailingEngagedMenu: engagedRemoteMenu,
-            cornerInset: usesSplitSidebar ? PhoneDetailHeroLayout.splitCloseButtonInset : nil,
+            control: prairieControl,
             pairsTrailingInSplitSidebar: usesSplitSidebar,
             omitsTrailingToolbarItem: isDuoLandscapeCanvas,
             splitSidebarWidth: splitSidebarWidth
@@ -1019,19 +966,8 @@ private struct ItemDetailPhoneContent: View {
             systemName: prairieControl.remotePlaybackEngaged
                 ? "appletvremote.gen4.fill"
                 : "appletvremote.gen4",
-            engagedMenu: engagedRemoteMenu,
-            onTap: handleRemoteControlTap
-        )
-    }
-
-    /// The Remote button's menu while a TV is engaged; nil otherwise, and
-    /// the button then casts the page's item or opens the TV picker.
-    private var engagedRemoteMenu: PrairieControlEngagedMenuItems? {
-        guard prairieControl.remotePlaybackEngaged else { return nil }
-        return PrairieControlEngagedMenuItems(
             controller: prairieControl,
-            onShowRemote: { prairieControl.showRemoteControl() },
-            onChooseTarget: { isShowingControlPicker = true }
+            onTap: handleRemoteControlTap
         )
     }
 
@@ -1092,11 +1028,21 @@ private struct ItemDetailPhoneContent: View {
                     pinsVersion: selection.versionFileId != nil
                 ))
             }
-        case .showRemote:
-            prairieControl.showRemoteControl()
         case .pickTV:
             isShowingControlPicker = true
         }
+    }
+
+    private func playOverAirPlayIfChosen() {
+        guard let request = airPlayRequest else { return }
+        airPlayRequest = nil
+        playerCleanupGeneration = PlayerCleanupBarrier.beginPlayback()
+        router.presentPlayer(
+            contentId: request.contentId, libraryId: libraryId, fileId: request.fileId,
+            pinsVersion: request.pinsVersion == true, audioTrackIndex: request.audioTrackIndex,
+            subtitleTrackIndex: request.subtitleTrackIndex, startFromBeginning: request.startFromBeginning,
+            resumePosition: request.resumePosition
+        )
     }
 
     private func playOnTV(_ request: PrairieControlPlaybackRequest) {
@@ -1146,12 +1092,14 @@ private struct ItemDetailPhoneContent: View {
         } else if detail.type == "series" {
             SeriesDetailContent(
                 detail: detail,
+                libraryId: viewModel.libraryId,
                 isFavorite: viewModel.isFavorite,
                 inWatchlist: viewModel.inWatchlist,
                 isWatched: viewModel.isWatched,
                 itemCollections: viewModel.itemCollections,
                 seasons: viewModel.seasons,
                 selectedSeason: viewModel.selectedSeason,
+                openingSeasonNumber: viewModel.openingSeasonNumber,
                 episodes: viewModel.episodes,
                 episodeFavoriteStates: viewModel.episodeFavoriteStates,
                 episodeWatchlistStates: viewModel.episodeWatchlistStates,
@@ -1295,8 +1243,8 @@ private struct ItemDetailPhoneContent: View {
                     )
                 },
                 refreshResumeState: { await refreshedResumeState(contentId: contentId) },
-                onSelectVersion: { selectVersion($0, in: detail) },
-                onSelectEdition: { selectEdition($0, in: detail) },
+                onSelectVersion: { selection.selectVersion($0, in: detail, quality: detailQuality(for: nil)) },
+                onSelectEdition: { selection.selectEdition($0, in: detail, quality: detailQuality(for: nil)) },
                 onSelectAudioTrack: { index in
                     selection.audioTrackIndex = sanitizedAudioTrackIndex(
                         for: detail,
@@ -1392,14 +1340,6 @@ private struct ItemDetailPhoneContent: View {
             watchState: watchState,
             quality: detailQuality(for: nil)
         )
-    }
-
-    private func selectVersion(_ fileId: Int?, in detail: ItemDetail) {
-        selection.selectVersion(fileId, in: detail, quality: detailQuality(for: nil))
-    }
-
-    private func selectEdition(_ id: String, in detail: ItemDetail) {
-        selection.selectEdition(id, in: detail, quality: detailQuality(for: nil))
     }
 
     private func selectNextUpEdition(_ id: String) {

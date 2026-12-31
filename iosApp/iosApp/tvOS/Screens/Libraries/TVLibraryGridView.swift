@@ -92,41 +92,30 @@ struct TVLibraryGridView: View {
     }
 
     var body: some View {
-        ZStack {
-            // Center the rail in the grid's trailing inset. Expanding a letter
-            // leaves every poster and its native focus target in place.
-            ZStack(alignment: .trailing) {
-                gridColumn
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .focusSection()
+        // Center the rail in the grid's trailing inset. Expanding a letter
+        // leaves every poster and its native focus target in place.
+        ZStack(alignment: .trailing) {
+            gridColumn
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .focusSection()
 
-                if showsAlphabetRail, viewModel.filter.sort == .title {
-                    TVAlphabetRail(
-                        selected: viewModel.filter.namePrefix,
-                        availableLetters: viewModel.availableLetters
-                    ) { prefix in
-                        Task { await viewModel.jumpToPrefix(prefix) }
-                    }
-                    .frame(width: PrairieTheme.safePadding)
+            if showsAlphabetRail, viewModel.filter.sort == .title {
+                TVAlphabetRail(
+                    selected: viewModel.filter.namePrefix,
+                    availableLetters: viewModel.availableLetters
+                ) { prefix in
+                    Task { await viewModel.jumpToPrefix(prefix) }
                 }
-            }
-            // While a panel is open the grid is inert, so focus moves into the
-            // panel and returns to the control row when it closes.
-            .disabled(openPanel != nil)
-
-            if let panel = openPanel {
-                Color.black.opacity(0.55)
-                    .ignoresSafeArea()
-                panelOverlay(panel)
+                .frame(width: PrairieTheme.safePadding)
             }
         }
         .environment(\.browseLibraryId, libraryId)
-        // The top bar sits outside this page; the shell disables it while
-        // Sort is open so focus stays in the panel. Not Filter yet: its
-        // opening focus claim doesn't land on Apple TV (#1134), and with the
-        // bar disabled nothing would be focused.
-        .preference(key: TVPagePanelOpenKey.self, value: openPanel == .sort)
-        .animation(.easeOut(duration: 0.18), value: openPanel)
+        .tvFocusCover(item: openPanel) { panel in
+            ZStack {
+                Color.black.opacity(0.55).ignoresSafeArea()
+                panelOverlay(panel)
+            }
+        }
         .prairieBackground()
         .task {
             await viewModel.loadInitial()
@@ -144,11 +133,15 @@ struct TVLibraryGridView: View {
         switch panel {
         case .sort:
             TVBrowseSortPanel(
-                mediaType: CatalogSortKey.sortMediaType(viewModel.mediaType, filter: viewModel.filter),
+                options: CatalogSortKey.available(
+                    for: CatalogSortKey.sortMediaType(viewModel.mediaType, filter: viewModel.filter),
+                    shownRatingSources: RatingSourcesStore.shared.shown,
+                    current: viewModel.filter.sort
+                ),
                 current: viewModel.filter.sort,
                 order: viewModel.filter.effectiveOrder,
                 onSelect: { key in
-                    Task { await viewModel.setSort(key) }
+                    if let key { Task { await viewModel.setSort(key) } }
                     openPanel = nil
                 },
                 onClose: { openPanel = nil }
@@ -209,7 +202,7 @@ struct TVLibraryGridView: View {
                         spacing: 60
                     ) {
                         ForEach(0..<12, id: \.self) { _ in
-                            PosterSkeletonCard()
+                            PosterSkeletonCard(aspect: viewModel.mediaType == .audiobook ? .square : .poster)
                         }
                     }
                     .padding(.horizontal, PrairieTheme.safePadding)
@@ -273,27 +266,12 @@ struct TVLibraryGridView: View {
         switch viewModel.emptyReason {
         case .libraryEmpty:
             EmptyStateView(
-                icon: emptyGridIcon,
+                icon: LibraryIcon.forMediaType(libraryType),
                 title: AppLanguage.string(.libraryEmpty, locale: locale),
                 subtitle: AppLanguage.string(.libraryEmptyBody, locale: locale)
             )
         case .noFilterMatches:
-            VStack(spacing: 32) {
-                EmptyStateView(
-                    icon: "line.3.horizontal.decrease.circle",
-                    title: AppLanguage.string(.libraryNoMatches, locale: locale)
-                )
-                .fixedSize(horizontal: false, vertical: true)
-
-                Button(action: clearFilters) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "xmark.circle")
-                        Text(.libraryClearFilters)
-                    }
-                    .font(.system(size: 24, weight: .medium))
-                }
-                .buttonStyle(TVBrowseControlPillStyle())
-            }
+            TVNoFilterMatchesView(onClear: clearFilters)
         }
     }
 
@@ -302,10 +280,6 @@ struct TVLibraryGridView: View {
         // first pill instead of leaving the focus engine to guess.
         controlFocusRequest += 1
         Task { await viewModel.clearFilters() }
-    }
-
-    private var emptyGridIcon: String {
-        LibraryIcon.forMediaType(libraryType)
     }
 
     // MARK: - Header

@@ -7,12 +7,12 @@ import Foundation
 /// Live media itself stays on the v1 URLs the server returns as `stream_url`.
 extension PrairieAPI {
     /// Channel lineup. Optional `tunerId` scopes to one tuner.
-    func liveTVChannels(tunerId: String? = nil) async throws -> [LiveTVChannel] {
+    func liveTVChannels(tunerId: String? = nil) async throws -> [PrairieLiveTVChannel] {
         var query: [String: String] = [:]
         if let tunerId, !tunerId.isEmpty {
             query["tuner_id"] = tunerId
         }
-        let response: LiveTVItemsResponse<LiveTVChannel> = try await liveTVRequest(
+        let response: LiveTVItemsResponse<PrairieLiveTVChannel> = try await liveTVRequest(
             "GET",
             "/api/v2/livetv/channels",
             query: query
@@ -41,7 +41,7 @@ extension PrairieAPI {
         return try await liveTVRequest("GET", "/api/v2/livetv/guide", query: query, repeatedQuery: repeated)
     }
 
-    func liveTVProgram(id: String) async throws -> LiveTVProgram {
+    func liveTVProgram(id: String) async throws -> PrairieLiveTVProgram {
         try await liveTVRequest("GET", "/api/v2/livetv/programs/\(try Self.encodePathSegment(id))")
     }
 

@@ -73,6 +73,7 @@ struct MovieDetailContent<BelowOverview: View>: View {
     #if os(iOS)
     @Environment(AppRouter.self) private var router
     @Environment(\.detailUsesDuoLandscapeCanvas) private var usesDuoLandscapeCanvas
+    @Environment(PrairieControlClient.self) private var prairieControl: PrairieControlClient?
     #endif
     /// The position the resume prompt offers; non-nil while it is shown.
     @State private var pendingResumePosition: Double?
@@ -262,15 +263,25 @@ struct MovieDetailContent<BelowOverview: View>: View {
     }
     #endif
 
+    /// The TV that plays this title now.
+    private var playingOn: String? {
+        #if os(iOS)
+        prairieControl?.targetName(playing: detail.contentId)
+        #else
+        nil
+        #endif
+    }
+
     private var playProgress: Double? {
-        guard !isProvisional else { return nil }
+        guard !isProvisional, playingOn == nil else { return nil }
         return DetailPlayLabel.resumeFraction(detail.userData, shown: effectiveVersion, in: availableVersions)
     }
 
     /// Play's title: a seed has no watch state, so neither Play nor Resume
     /// is known yet.
     private var playTitle: String {
-        isProvisional
+        if let playingOn { return AppLanguage.string(.castPlayingOn(playingOn), locale: locale) }
+        return isProvisional
             ? AppLanguage.string(.commonLoading, locale: locale)
             : DetailPlayLabel.item(detail.userData, shown: effectiveVersion, in: availableVersions)
     }
@@ -368,6 +379,12 @@ struct MovieDetailContent<BelowOverview: View>: View {
     }
 
     private func handlePlayTap() {
+        #if os(iOS)
+        if playingOn != nil {
+            prairieControl?.showRemoteControl()
+            return
+        }
+        #endif
         resumeLookupTask?.cancel()
         resumeLookupTask = Task {
             let state = await refreshResumeState()
@@ -463,7 +480,7 @@ struct MovieDetailContent<BelowOverview: View>: View {
                 PhoneItemCollectionsRow(content: collections)
             }
 
-            similarSection
+            PhoneSimilarRail(contentId: detail.contentId, onSelect: onNavigateToItem)
 
             // A seed's facts are a partial list; show the detail's whole one.
             if !isProvisional {
@@ -505,17 +522,6 @@ struct MovieDetailContent<BelowOverview: View>: View {
                 .padding(.horizontal, PrairieTheme.safePadding)
             PhoneCastRail(cast: cast, onTap: onPersonTap)
         }
-    }
-
-    // MARK: - More Like This
-
-    private var similarSection: some View {
-        // Header lives inside the rail so it disappears with the cards when
-        // recommendations are disabled or empty.
-        PhoneSimilarRail(
-            contentId: detail.contentId,
-            onSelect: onNavigateToItem
-        )
     }
 
     // MARK: - Details

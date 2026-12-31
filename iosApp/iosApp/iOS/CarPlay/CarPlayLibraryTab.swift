@@ -22,12 +22,20 @@ final class CarPlayLibraryTab {
 
     /// Lists the ways into `library`, or says there is none.
     func show(_ library: Library?) {
-        guard let library else {
-            CarPlayTemplates.show([], in: template, emptyTitle: AppLanguage.string(.libraryNoLibrariesOfTypeAudiobooks))
-            return
-        }
+        // A tab bar can occupy the space for custom navigation buttons.
         let expectedScope = controller?.activeScope
         let expectedGeneration = controller?.activeScopeGeneration ?? 0
+        let accounts = menuItem(AppLanguage.string(.accountsChangeAccountNavigationTitle), symbol: "person.crop.circle",
+                                expectedScope: expectedScope, expectedGeneration: expectedGeneration) { [weak self] in
+            guard let expectedScope else { return }
+            self?.controller?.showAccounts(scope: expectedScope, generation: expectedGeneration)
+        }
+        guard let library else {
+            template.updateSections([CPListSection(items: [accounts],
+                                                   header: AppLanguage.string(.libraryNoLibrariesOfTypeAudiobooks),
+                                                   sectionIndexTitle: nil)])
+            return
+        }
         var items: [CPListItem] = []
         if #available(iOS 27.0, *) {
             items.append(menuItem(AppLanguage.string(.tabSearch), symbol: "magnifyingglass",
@@ -63,6 +71,7 @@ final class CarPlayLibraryTab {
                               expectedScope: expectedScope, expectedGeneration: expectedGeneration) { [weak self] in
             self?.openStatus(.favorited, title: AppLanguage.string(.personalFavoritesTitle), in: library)
         })
+        items.append(accounts)
         CarPlayTemplates.show(
             [CPListSection(items: Array(items.prefix(CPListTemplate.maximumItemCount)), header: library.name, sectionIndexTitle: nil)],
             in: template,
@@ -155,7 +164,7 @@ final class CarPlayLibraryTab {
                     .loadFirstPage()
                 return
             }
-            let rawLetters = letters.letters.map { ($0.letter, $0.count, $0.position) }
+            let rawLetters = letters.letters.map { ($0.letter, $0.count) }
             CarPlayLetterBrowser(template: template, letters: rawLetters, controller: controller) { [weak controller] group, offset, limit, displayedIds in
                 guard let controller,
                       controller.isActiveScope(expectedScope, generation: expectedGeneration) else { return nil }
@@ -339,7 +348,7 @@ final class CarPlayLibraryTab {
                 return
             }
             let names = Dictionary(uniqueKeysWithValues: lettered.map { ($0.letter, $0.names) })
-            let rawLetters = lettered.map { ($0.letter, $0.names.count, nil as Int?) }
+            let rawLetters = lettered.map { ($0.letter, $0.names.count) }
             CarPlayLetterBrowser(template: template, letters: rawLetters, controller: controller) { [weak self] group, offset, limit, _ in
                 guard let self,
                       self.controller?.isActiveScope(expectedScope, generation: expectedGeneration) == true else {

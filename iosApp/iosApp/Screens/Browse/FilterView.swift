@@ -1,5 +1,6 @@
 import SwiftUI
 
+#if !os(tvOS)
 /// Plex-style filter sheet. The top level is a compact, instantly-rendered
 /// list: quick one-tap toggles (watch status, dynamic range) followed by
 /// drill-in category rows. Each category pushes a lazy value picker so the
@@ -30,7 +31,7 @@ struct FilterView: View {
                 preserveSection
             }
             .listStyle(.plain)
-            .filterScrollContentBackgroundHidden()
+            .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 50)
             .prairieSheetBackground()
             .navigationTitle(Text(.filtersSheetTitle))
@@ -135,7 +136,7 @@ struct FilterView: View {
             }
         }
         .listRowBackground(Color.clear)
-        .filterListRowSeparatorTint(.prairieDivider)
+        .listRowSeparatorTint(.prairieDivider)
     }
 
     /// Trailing summary for a category row: the single value's label, or
@@ -165,7 +166,7 @@ struct FilterView: View {
                 .background(Capsule().fill(Color.prairieSurfaceElevated))
             }
             .listRowBackground(Color.clear)
-            .filterListRowSeparatorHidden()
+            .listRowSeparator(.hidden)
         } footer: {
             Text(draft.matchAll
                  ? LocalizedStringResource.filtersMatchAllHint
@@ -199,7 +200,7 @@ struct FilterView: View {
             }
             .tint(.prairieSwitchOn)
             .listRowBackground(Color.clear)
-            .filterListRowSeparatorHidden()
+            .listRowSeparator(.hidden)
             .onChange(of: preserve) { _, newValue in
                 viewModel.setPreserveEnabled(newValue)
             }
@@ -231,7 +232,7 @@ struct FilterView: View {
         }
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
-        .filterListRowSeparatorTint(.prairieDivider)
+        .listRowSeparatorTint(.prairieDivider)
     }
 
     /// (value, label) options for a facet — fixed vocab for derived facets,
@@ -278,11 +279,11 @@ private struct FacetValuePicker: View {
                 }
                 .buttonStyle(.plain)
                 .listRowBackground(Color.clear)
-                .filterListRowSeparatorTint(.prairieDivider)
+                .listRowSeparatorTint(.prairieDivider)
             }
         }
         .listStyle(.plain)
-        .filterScrollContentBackgroundHidden()
+        .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 50)
         .prairieSheetBackground()
         .navigationTitle(Text(facet.title))
@@ -308,9 +309,7 @@ private struct ConditionalSearchable: ViewModifier {
 
     func body(content: Content) -> some View {
         if isActive {
-#if os(tvOS)
-            content
-#elseif os(macOS)
+#if os(macOS)
             // `.navigationBarDrawer` doesn't exist on macOS; the toolbar
             // placement is the native equivalent.
             content.searchable(text: $text, placement: .toolbar)
@@ -322,32 +321,4 @@ private struct ConditionalSearchable: ViewModifier {
         }
     }
 }
-
-private extension View {
-    @ViewBuilder
-    func filterScrollContentBackgroundHidden() -> some View {
-#if os(tvOS)
-        self
-#else
-        scrollContentBackground(.hidden)
 #endif
-    }
-
-    @ViewBuilder
-    func filterListRowSeparatorTint(_ color: Color) -> some View {
-#if os(tvOS)
-        self
-#else
-        listRowSeparatorTint(color)
-#endif
-    }
-
-    @ViewBuilder
-    func filterListRowSeparatorHidden() -> some View {
-#if os(tvOS)
-        self
-#else
-        listRowSeparator(.hidden)
-#endif
-    }
-}

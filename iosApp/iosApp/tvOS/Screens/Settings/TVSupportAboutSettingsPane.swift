@@ -1,0 +1,265 @@
+#if os(tvOS)
+import SwiftUI
+
+/// The Support & About pane: diagnostics, then the app's version and links.
+/// Empty Pending and Sent sections stay hidden.
+struct TVSupportAboutSettingsPane: View {
+    @Bindable var diagnosticsModel: DiagnosticsViewModel
+    let detailFocus: FocusState<TVSettingsDetailFocus?>.Binding
+    let presentPrivacyPolicy: () -> Void
+    let presentAcknowledgements: () -> Void
+    let presentSourceCode: () -> Void
+    let updateStatus: AppUpdateStatus
+
+    @State private var showConsentPicker = false
+    @State private var showDestinationPicker = false
+    @State private var selectedReport: PendingReport?
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if diagnosticsModel.shouldShowSettings {
+                diagnosticsSections
+            }
+
+            aboutSection
+        }
+        .fullScreenCover(isPresented: $showConsentPicker) {
+            TVDiagnosticsConsentScreen(model: diagnosticsModel)
+        }
+        .fullScreenCover(isPresented: $showDestinationPicker) {
+            TVDiagnosticsDestinationScreen(model: diagnosticsModel)
+        }
+        .fullScreenCover(item: $selectedReport) { report in
+            TVDiagnosticsPendingReportScreen(report: report, model: diagnosticsModel)
+        }
+    }
+
+    // MARK: - Diagnostics
+
+    @ViewBuilder
+    private var diagnosticsSections: some View {
+        TVSettingsSectionHeader(.settingsDiagnostics)
+
+        if let bannerMessage = nonAvailableStatusBanner {
+            TVSettingsWarningFooter(.verbatim(bannerMessage))
+        }
+
+        if diagnosticsModel.canManageDiagnostics {
+            TVSettingsPickerRow(
+                title: .diagnosticsRowSendReportsTo,
+                value: diagnosticsModel.selectedDestination.title
+            ) {
+                showDestinationPicker = true
+            }
+            .focused(detailFocus, equals: .supportDiagnosticsDestination)
+
+            TVSettingsToggleRow(
+                title: .diagnosticsRowDebugLogging,
+                isOn: diagnosticsModel.debugLoggingEnabled
+            ) {
+                Task { await diagnosticsModel.setDebugLogging(!diagnosticsModel.debugLoggingEnabled) }
+            }
+            .focused(detailFocus, equals: .supportDiagnosticsDebugLogging)
+
+            TVSettingsPickerRow(
+                title: .diagnosticsRowCrashReports,
+                value: modeTitle
+            ) {
+                showConsentPicker = true
+            }
+            .focused(detailFocus, equals: .supportDiagnosticsConsent)
+            .disabled(!diagnosticsModel.canChangeConsent)
+        }
+
+        Button {
+            Task { await diagnosticsModel.createAndSendManualReport() }
+        } label: {
+            HStack(spacing: 16) {
+                Image(systemName: "paperplane.fill")
+                    .font(.system(size: 21, weight: .medium))
+                Text(.settingsDiagnosticsSend)
+                    .font(.system(size: 25, weight: .medium))
+                Spacer(minLength: 0)
+            }
+        }
+        .buttonStyle(TVSettingsPaneRowStyle())
+        .focused(detailFocus, equals: .supportDiagnosticsSend)
+        .disabled(!diagnosticsModel.featureState.isUploadAvailable)
+        .disabledWhileBusy(diagnosticsModel.isWorking)
+
+        if !diagnosticsModel.debugLoggingEnabled {
+            TVSettingsFooter(.diagnosticsSendDebugOffFooterTv)
+        }
+
+        if diagnosticsModel.isWorking {
+            ProgressView {
+                Text(.diagnosticsPreparing)
+            }
+            .padding(.horizontal, 24)
+        }
+
+        if let notice = diagnosticsModel.notice {
+            TVSettingsFooter(.verbatim(notice.text(in: locale)))
+        }
+
+        if diagnosticsModel.canManageDiagnostics, !diagnosticsModel.pendingReports.isEmpty {
+            TVSettingsSectionHeader(.diagnosticsSectionPendingTv(diagnosticsModel.pendingReports.count))
+            ForEach(diagnosticsModel.pendingReports) { report in
+                Button {
+                    selectedReport = report
+                } label: {
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(report.binding.type.listTitle)
+                                .font(.system(size: 25, weight: .medium))
+                            Text(report.binding.capturedAtDate, format: .dateTime.month().day().hour().minute())
+                                .font(.system(size: 19))
+                                .opacity(0.62)
+                        }
+                        Spacer(minLength: 16)
+                        Text(.diagnosticsReportExpiresRelative(
+                            expiryDate(for: report).formatted(.relative(presentation: .named).locale(locale))
+                        ))
+                        .font(.system(size: 20))
+                        .opacity(0.62)
+                        Image(systemName: "chevron.forward")
+                            .font(.system(size: 17, weight: .semibold))
+                            .opacity(0.55)
+                    }
+                }
+                .buttonStyle(TVSettingsPaneRowStyle())
+                .focused(detailFocus, equals: .supportDiagnosticsPending(report.id.uuidString))
+            }
+        }
+
+        if diagnosticsModel.canManageDiagnostics, !diagnosticsModel.sentHistory.isEmpty {
+            TVSettingsSectionHeader(.diagnosticsSectionSentHistoryTv)
+            ForEach(diagnosticsModel.sentHistory) { item in
+                TVSettingsInfoRow(title: .verbatim(item.shortID), value: sentDate(item.sentAt))
+            }
+        }
+    }
+
+    private var nonAvailableStatusBanner: String? {
+        switch diagnosticsModel.featureState {
+        case .available, .loading, .permanentlyHidden:
+            return nil
+        case .offline:
+            return AppLanguage.string(.diagnosticsAvailabilityOfflineDetail, locale: locale)
+        case .disabledByServer, .storageUnavailable:
+            return AppLanguage.string(diagnosticsModel.featureState.title, locale: locale)
+        }
+    }
+
+    private var modeTitle: LocalizedStringResource {
+        switch diagnosticsModel.consentMode {
+        case .ask: return .diagnosticsCrashReportsAsk
+        case .always: return .diagnosticsCrashReportsAlways
+        case .never: return .diagnosticsCrashReportsNever
+        }
+    }
+
+    private func expiryDate(for report: PendingReport) -> Date {
+        report.binding.capturedAtDate.addingTimeInterval(PendingReportStore.expiryInterval)
+    }
+
+    private func sentDate(_ value: String) -> LocalizedStringResource {
+        guard let date = DiagnosticsDates.date(from: value) else { return .diagnosticsSentHistorySentFallback }
+        return .verbatim(date.formatted(.dateTime.month().day().hour().minute().locale(locale)))
+    }
+
+    // MARK: - About
+
+    @ViewBuilder
+    private var aboutSection: some View {
+        TVSettingsSectionHeader(.settingsAboutHeaderTv)
+
+        TVSettingsInfoRow(
+            title: .settingsAboutAppVersion,
+            value: .verbatim(SettingsViewModel.versionString)
+        )
+
+        // Prairie: update status rows.
+        TVSettingsInfoRow(title: .verbatim("Update status"), value: .verbatim(updateStatus.statusLabel))
+        if let latest = updateStatus.latestVersionLabel {
+            TVSettingsInfoRow(title: .verbatim("Latest version"), value: .verbatim(latest))
+        }
+        if let changelogURL = updateStatus.changelogURL {
+            Link(destination: changelogURL) {
+                HStack(spacing: 16) {
+                    Image(systemName: "doc.text")
+                        .font(.system(size: 22, weight: .medium))
+                    Text(verbatim: "Changelog")
+                        .font(.system(size: 26))
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 18, weight: .semibold))
+                        .opacity(0.55)
+                }
+            }
+            .buttonStyle(TVSettingsPaneRowStyle())
+        }
+        if let releaseURL = updateStatus.releaseURL {
+            Link(destination: releaseURL) {
+                HStack(spacing: 16) {
+                    Image(systemName: "arrow.down.app")
+                        .font(.system(size: 22, weight: .medium))
+                    Text(verbatim: "View update")
+                        .font(.system(size: 26))
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 18, weight: .semibold))
+                        .opacity(0.55)
+                }
+            }
+            .buttonStyle(TVSettingsPaneRowStyle())
+        }
+
+        Button(action: presentPrivacyPolicy) {
+            HStack(spacing: 16) {
+                Image(systemName: "hand.raised.fill")
+                    .font(.system(size: 21, weight: .medium))
+                Text(.settingsAboutPrivacyPolicy)
+                    .font(.system(size: 25, weight: .medium))
+                Spacer(minLength: 0)
+                Image(systemName: "qrcode")
+                    .font(.system(size: 18, weight: .semibold))
+                    .opacity(0.55)
+            }
+        }
+        .buttonStyle(TVSettingsPaneRowStyle())
+        .focused(detailFocus, equals: .supportPrivacyPolicy)
+
+        Button(action: presentAcknowledgements) {
+            HStack(spacing: 16) {
+                Image(systemName: "curlybraces")
+                    .font(.system(size: 21, weight: .medium))
+                Text(.settingsAboutAcknowledgements)
+                    .font(.system(size: 25, weight: .medium))
+                Spacer(minLength: 0)
+                Image(systemName: "doc.text.magnifyingglass")
+                    .font(.system(size: 18, weight: .semibold))
+                    .opacity(0.55)
+            }
+        }
+        .buttonStyle(TVSettingsPaneRowStyle())
+        .focused(detailFocus, equals: .supportAcknowledgements)
+
+        Button(action: presentSourceCode) {
+            HStack(spacing: 16) {
+                Image(systemName: "chevron.left.forwardslash.chevron.right")
+                    .font(.system(size: 21, weight: .medium))
+                Text(.settingsAboutSourceCode)
+                    .font(.system(size: 25, weight: .medium))
+                Spacer(minLength: 0)
+                Image(systemName: "qrcode")
+                    .font(.system(size: 18, weight: .semibold))
+                    .opacity(0.55)
+            }
+        }
+        .buttonStyle(TVSettingsPaneRowStyle())
+        .focused(detailFocus, equals: .supportSourceCode)
+    }
+}
+#endif

@@ -27,7 +27,7 @@ extension View {
         #if os(macOS)
         prairieGroupedListStyle()
             .formStyle(.grouped)
-            .toggleStyle(.switch)
+            .toggleStyle(PrairieGreenSwitchToggleStyle())
             .prairieScrollContentBackgroundHidden()
             .frame(maxWidth: MacSettingsMetrics.columnWidth)
             .frame(maxWidth: .infinity)
@@ -48,15 +48,6 @@ extension View {
             .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
             #endif
-    }
-
-    /// Settings pickers open as a menu on macOS and push a choice list on iOS.
-    func settingsPickerStyle() -> some View {
-        #if os(macOS)
-        return pickerStyle(.menu)
-        #else
-        return pickerStyle(.navigationLink)
-        #endif
     }
 
     /// A Settings page's title and adaptive column margins on wide regular
@@ -113,6 +104,21 @@ enum SettingsColumnLayout {
     }
 }
 
+private struct TwoPaneSettingsDetailKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True when a Settings detail view is embedded directly inside the right
+    /// pane of a 2-pane split layout (iPad / unfolded iPhone Duo), so it must
+    /// not override the outer navigation bar title or apply full-screen side
+    /// margins.
+    var isTwoPaneSettingsDetail: Bool {
+        get { self[TwoPaneSettingsDetailKey.self] }
+        set { self[TwoPaneSettingsDetailKey.self] = newValue }
+    }
+}
+
 /// Applies adaptive centered form margins on wide regular displays while
 /// keeping the system navigation bar and Back navigation everywhere.
 private struct SettingsAdaptiveColumnChrome: ViewModifier {
@@ -126,10 +132,12 @@ private struct SettingsAdaptiveColumnChrome: ViewModifier {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.isTwoPaneSettingsDetail) private var isTwoPaneSettingsDetail
     @State private var metrics = LayoutMetrics()
 
     private var margins: (leading: CGFloat, trailing: CGFloat)? {
-        guard horizontalSizeClass == .regular,
+        guard !isTwoPaneSettingsDetail,
+              horizontalSizeClass == .regular,
               verticalSizeClass == .regular,
               metrics.size.width > 0 else { return nil }
         return SettingsColumnLayout.balancedMargins(
@@ -140,19 +148,24 @@ private struct SettingsAdaptiveColumnChrome: ViewModifier {
         )
     }
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content
-            .contentMargins(.leading, margins?.leading, for: .scrollContent)
-            .contentMargins(.trailing, margins?.trailing, for: .scrollContent)
-            .onGeometryChange(for: LayoutMetrics.self) { proxy in
-                guard horizontalSizeClass == .regular, verticalSizeClass == .regular else { return LayoutMetrics() }
-                return LayoutMetrics(
-                    size: CGSize(width: proxy.size.width.rounded(), height: proxy.size.height.rounded()),
-                    leadingInset: proxy.safeAreaInsets.leading.rounded(),
-                    trailingInset: proxy.safeAreaInsets.trailing.rounded()
-                )
-            } action: { metrics = $0 }
-            .navigationTitle(Text(title))
+        if isTwoPaneSettingsDetail {
+            content
+        } else {
+            content
+                .contentMargins(.leading, margins?.leading, for: .scrollContent)
+                .contentMargins(.trailing, margins?.trailing, for: .scrollContent)
+                .onGeometryChange(for: LayoutMetrics.self) { proxy in
+                    guard horizontalSizeClass == .regular, verticalSizeClass == .regular else { return LayoutMetrics() }
+                    return LayoutMetrics(
+                        size: CGSize(width: proxy.size.width.rounded(), height: proxy.size.height.rounded()),
+                        leadingInset: proxy.safeAreaInsets.leading.rounded(),
+                        trailingInset: proxy.safeAreaInsets.trailing.rounded()
+                    )
+                } action: { metrics = $0 }
+                .navigationTitle(Text(title))
+        }
     }
 }
 #endif

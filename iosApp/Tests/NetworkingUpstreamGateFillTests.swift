@@ -417,14 +417,15 @@ final class NetworkingUpstreamGateFillTests: XCTestCase {
         XCTAssertNil(ShuffleError.classify(URLError(.timedOut)))
     }
 
-    private func shuffleItem(_ id: String, type: String) -> String {
-        #"{"content_id":"\#(id)","type":"\#(type)","title":"T \#(id)","poster_url":"/p.jpg","backdrop_url":"/b.jpg"}"#
+    private func shuffleItem(_ id: String, type: String, season: Int? = nil) -> String {
+        let number = season.map { #","season_number":\#($0)"# } ?? ""
+        return #"{"content_id":"\#(id)","type":"\#(type)","title":"T \#(id)","poster_url":"/p.jpg","backdrop_url":"/b.jpg"\#(number)}"#
     }
 
     func testShuffleScopeLabelAndUpcomingPick() throws {
         let season = try decode(APIv2Shuffle.self, """
         {"id":"s1","scope":{"kind":"season","id":"x","title":"Season 2","parent_title":"Breaking Bad"},
-         "current":\(shuffleItem("a", type: "episode")),"next":\(shuffleItem("b", type: "episode"))}
+         "current":\(shuffleItem("a", type: "episode", season: 2)),"next":\(shuffleItem("b", type: "episode", season: 2))}
         """)
         XCTAssertEqual(season.scopeLabel, "Breaking Bad · Season 2")
         XCTAssertEqual(season.upcoming?.contentId, "b")
@@ -912,11 +913,7 @@ final class NetworkingUpstreamGateFillTests: XCTestCase {
                                      requestIdentity: identity)
         try? await titleArt.deleteValue(key: .catalogShowAdvisoryAge, scope: .profile, requestIdentity: identity)
 
-        XCTAssertEqual(AdvisoryAgePreferenceStore.writeFailureMessage(for: SettingsAPIError.serverUpgradeRequired),
-                       "This server can't save Show Advisory Age.")
-        XCTAssertEqual(AdvisoryAgePreferenceStore.writeFailureMessage(for: SettingsAPIError.ownerChanged),
-                       "The server didn't save Show Advisory Age. Try again.")
-        XCTAssertEqual(TitleArtPreferences.writeFailureMessage(for: SettingsAPIError.serverUpgradeRequired),
+        XCTAssertEqual(AppLanguage.string(TitleArtPreferences.writeFailureMessage(for: SettingsAPIError.serverUpgradeRequired)),
                        "This server can't save the title art setting.")
     }
 

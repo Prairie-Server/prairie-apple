@@ -38,7 +38,7 @@ extension ItemDetail {
         self.ratingRtCritic = try value.ratingRtCritic.map(catalogLegacyInt)
         self.ratingRtAudience = try value.ratingRtAudience.map(catalogLegacyInt)
         self.ratings = value.ratings?.map {
-            DisplayRating(source: $0.source, name: $0.name, score: $0.score, display: $0.display)
+            DisplayRating(source: $0.source, name: $0.name, display: $0.display)
         }
         self.imdbId = value.imdbId
         self.tmdbId = value.tmdbId
@@ -469,6 +469,7 @@ extension VideoTrack {
         self.codec = value.codec
         self.width = try value.width.map(catalogLegacyInt)
         self.height = try value.height.map(catalogLegacyInt)
+        self.interlaced = value.interlaced
         self.frameRate = value.frameRate
         self.bitrate = try value.bitrate.map(catalogLegacyInt)
         self.profile = value.profile

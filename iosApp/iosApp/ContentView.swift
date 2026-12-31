@@ -16,6 +16,7 @@ struct ContentView: View {
     }
     @State private var serverRegistry = ServerRegistry.shared
     @State private var configuration = SessionConfiguration.shared
+    @State private var recovery = RecoveryRefresh()
     #if os(iOS)
     /// The app's one audiobook player, shared with CarPlay.
     @State private var audioStore = AudioPlaybackStore.shared
@@ -62,10 +63,6 @@ struct ContentView: View {
     /// every publish.
     private let overlayPrefs = OverlayPrefsStore.shared
 
-    /// Server-synced navigation and card presentation for this client family.
-    /// The store paints its offline cache first, then reconciles whenever the
-    /// authenticated server/profile boundary changes.
-    @State private var uiCustomization = UICustomizationPreferences.shared
     @Environment(\.scenePhase) private var scenePhase
     /// Set when the scene enters the background, so `.active` refreshes only
     /// on a real return to the app.
@@ -94,7 +91,25 @@ struct ContentView: View {
         return serverRegistry.activeServerId
     }
 
-    static var liveTVIsEnabled: Bool { LiveTVFeatureStore.shared.isEnabled }
+    static var liveTVIsEnabled: Bool { PrairieLiveTVFeatureStore.shared.isEnabled }
+
+    /// The Live TV tab shows when either Live TV client can serve it: the
+    /// upstream guide (`/api/v2/tv/*`) or Prairie's channel list
+    /// (`/api/v2/livetv/*`).
+    static var liveTVAvailable: Bool {
+        LiveTVFeatureStore.shared.isEnabled || PrairieLiveTVFeatureStore.shared.isEnabled
+    }
+
+    /// Prairie's channel list serves the tab only when the upstream guide's
+    /// endpoints are unavailable.
+    @ViewBuilder
+    static func liveTVRoot() -> some View {
+        if LiveTVFeatureStore.shared.isEnabled {
+            LiveTVGuideView()
+        } else {
+            liveTVChannelList()
+        }
+    }
 
     static func liveTVChannelList() -> some View {
         LiveTVChannelListView(viewModel: LiveTVChannelListViewModel())
@@ -121,7 +136,7 @@ struct ContentView: View {
         .id(authContentIdentity)
         .task(id: router.authState == .authenticated) {
             guard router.authState == .authenticated else { return }
-            await LiveTVFeatureStore.shared.refresh()
+            await PrairieLiveTVFeatureStore.shared.refresh()
         }
         // Moving between first-run screens (setup, sign-in, profiles)
         // crossfades instead of cutting, while the brand light stays put
@@ -163,6 +178,8 @@ struct ContentView: View {
         .modifier(AccountRemovalConfirmationModifier(router: router))
         .modifier(AddProfileFromMenuModifier(router: router))
         #if !os(tvOS)
+        .modifier(ProfileOpeningCoverModifier(router: router))
+        .modifier(ProfileSwitcherModifier(router: router))
         .alert(LegacyDownloadStorage.noticeMessage, isPresented: Binding(
             get: {
                 !isShowingStartupSplash && DownloadManager.shared.legacyDownloadsNoticePending
@@ -208,10 +225,21 @@ struct ContentView: View {
         #if os(iOS) || os(tvOS)
         .modifier(DiagnosticsPromptPresentationModifier(
             model: diagnosticsModel,
-            isEnabled: router.authState == .authenticated && !isShowingStartupSplash
+            isEnabled: router.authState == .authenticated && !isShowingStartupSplash && !skipsDiagnosticsPrompt
         ))
         #endif
     }
+
+    #if os(iOS) || os(tvOS)
+    /// A script that drives the app must not press the prompt's buttons.
+    private var skipsDiagnosticsPrompt: Bool {
+        #if DEBUG
+        AgentAutomation.skipsPrompts
+        #else
+        false
+        #endif
+    }
+    #endif
 
     private var appEventContent: some View {
         presentedContent
@@ -259,11 +287,29 @@ struct ContentView: View {
                 router.expiredSession()
             }
         }
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: .carPlayProfileSelected)) { note in
+            guard let scope = note.object as? AccountScope, scope == AccountScope.current,
+                  scope.profileId != nil else { return }
+            audioStore.dismissFullPlayer()
+            router.resetAfterServerResolution(to: .authenticated)
+        }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: .prairieProfileVerificationRequired)) { notification in
             guard let event = notification.object as? ProfileVerificationRequiredEvent else { return }
             Task { await AuthService.shared.recoverFromProfileVerificationRequired(event) }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .prairieProfileSelectionRequired)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .prairieProfileSelectionRequired)) { note in
+            #if os(iOS)
+            // A CarPlay server switch can complete after its saved account
+            // has been removed. The old server's Home no longer applies.
+            if let destination = note.object as? String, destination == serverRegistry.activeServerId,
+               AuthService.shared.openAccount == nil {
+                audioStore.dismissFullPlayer()
+                router.routeWithoutSignedInAccount()
+                return
+            }
+            #endif
             guard shouldPresentProfileSelectionAfterRecovery(
                 isLoggedIn: AuthService.shared.isLoggedIn,
                 activeProfileID: AuthService.shared.profileId
@@ -350,7 +396,7 @@ struct ContentView: View {
             .map { $0 ?? "-" }.joined(separator: "|")
     }
 
-    private struct ConfigurationKey: Equatable {
+    struct ConfigurationKey: Equatable {
         let signedIn: Bool
         let server: String?
         let profile: String?
@@ -364,8 +410,67 @@ struct ContentView: View {
                          generation: configuration.generation, switching: configuration.switchingAccounts)
     }
 
+    #if os(iOS) || os(tvOS)
+    struct RemoteActivity: Equatable {
+        let profile: ConfigurationKey
+        let enabled: Bool
+
+        init(profile: ConfigurationKey, phase: ScenePhase, isReturning: Bool, hasPlayer: Bool, showingSplash: Bool,
+             pictureInPicture: Bool) {
+            self.profile = profile
+            // Playback goes on under Control Center, a banner, the app switcher
+            // or a system dialog, which make the scene inactive. It is inactive
+            // on the way back from the background as well, but would decline an
+            // invitation that waits there.
+            var isOnScreen = phase == .active || phase == .inactive && !isReturning
+            #if os(tvOS)
+            // A TV is inactive under its screen saver too. Nobody should send a
+            // film there.
+            if phase == .inactive, !hasPlayer { isOnScreen = false }
+            #endif
+            // Keep the same polling task while AVKit takes over the playing session.
+            enabled = profile.signedIn && !profile.switching && !showingSplash && (isOnScreen || pictureInPicture)
+        }
+    }
+
+    private var remoteActivity: RemoteActivity {
+        #if os(iOS)
+        let engaged = pictureInPicture.isEngaged
+        #else
+        let engaged = false
+        #endif
+        return RemoteActivity(profile: configurationKey, phase: scenePhase, isReturning: isReturningFromBackground,
+                              hasPlayer: PrairieRemoteDevices.shared.staysInactive(router),
+                              showingSplash: isShowingStartupSplash, pictureInPicture: engaged)
+    }
+
+    private var remoteEventContent: some View {
+        let devices = PrairieRemoteDevices.shared
+        let activity = remoteActivity
+        return appEventContent
+            #if os(iOS)
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                devices.sceneIsActive = phase == .active
+                if phase == .background { devices.enteredBackground() }
+            }
+            .onAppear { devices.control = prairieControl }
+            #endif
+            .task(id: activity) {
+                guard activity.enabled, !Task.isCancelled else { return }
+                await devices.run(router: router, audio: audioStore) {
+                    #if os(iOS)
+                    prairieControl.hideRemoteControl()
+                    #endif
+                }
+            }
+            .modifier(PrairieRemoteOverlayModifier(devices: devices))
+    }
+    #else
+    private var remoteEventContent: some View { appEventContent }
+    #endif
+
     private var sessionTaskContent: some View {
-        appEventContent
+        remoteEventContent
         #if DEBUG
         .task {
             // Debug: auto-play from launch argument -debugPlay <contentId>
@@ -379,6 +484,13 @@ struct ContentView: View {
         .task {
             await maybeDebugAutoLogin()
         }
+        #if os(iOS) || os(tvOS)
+        .onAppear {
+            AgentAutomation.shared.start(.init(router: router, audio: audioStore, diagnostics: diagnosticsModel) {
+                isShowingStartupSplash
+            })
+        }
+        #endif
         #endif
         .task(id: router.authState) {
             if router.authState != .authenticated {
@@ -489,16 +601,15 @@ struct ContentView: View {
             await configuration.refresh(reason: "session_hydrate")
         }
         .onChange(of: ConnectionMonitor.shared.isServerReachable) { _, reachable in
-            guard isAuthenticatedAppVisible, scenePhase == .active,
-                  keepsProfileActiveInBackground || !launchPreferences.requiresSelectionAfterBackground() else { return }
+            guard isProfileInUse else { return }
             #if !os(tvOS)
             if !reachable { drainPendingDeepLinkIfReady() }
             #endif
-            guard reachable else { return }
-            Task { await configuration.refresh(reason: "reconnect", force: true) }
-            #if !os(tvOS)
-            Task { await DownloadManager.shared.ensureCapability(force: true) }
-            #endif
+            if reachable, recovery.serverIsBack(for: configuration.generation) { refreshAfterOutage() }
+        }
+        .onChange(of: recovery.due) {
+            let isWanted = isProfileInUse && ConnectionMonitor.shared.isServerReachable
+            if recovery.claim(for: configuration.generation, if: isWanted) { refreshAfterOutage() }
         }
         .task(id: serverRegistry.activeServerId) {
             // ServerRegistry publishes the destination ID while its identity
@@ -637,7 +748,7 @@ struct ContentView: View {
             guard newPhase == .active else { return }
             handleReturnFromBackgroundIfNeeded()
             if router.authState == .authenticated {
-                Task { await LiveTVFeatureStore.shared.refresh() }
+                Task { await PrairieLiveTVFeatureStore.shared.refresh() }
             }
         }
         .onChange(of: audioStore.player.isPlaying) { _, _ in
@@ -655,6 +766,19 @@ struct ContentView: View {
 
     private var isAuthenticatedAppVisible: Bool {
         router.authState == .authenticated && !isShowingStartupSplash
+    }
+
+    /// Someone uses the open profile, and it need not be chosen again first.
+    private var isProfileInUse: Bool {
+        isAuthenticatedAppVisible && scenePhase == .active &&
+            (keepsProfileActiveInBackground || !launchPreferences.requiresSelectionAfterBackground())
+    }
+
+    private func refreshAfterOutage() {
+        Task { await configuration.refresh(reason: "reconnect", force: true) }
+        #if !os(tvOS)
+        Task { await DownloadManager.shared.ensureCapability(force: true) }
+        #endif
     }
 
     /// Hands the signed-in session to the speed scheduler, and sends the plan
@@ -693,14 +817,17 @@ struct ContentView: View {
         if let auth { await PlanSummaryJournal.shared.replay(as: auth) }
     }
 
-    /// Background audio, PiP, and an authenticated, non-expired CarPlay
-    /// session are still active use of the selected profile, so their running
-    /// time does not count toward a profile-selection timeout.
+    /// Background audio, PiP, a playing channel, a title on an AirPlay TV and
+    /// an authenticated CarPlay session are still active use of the selected
+    /// profile, so their running time does not count toward a
+    /// profile-selection timeout. The last three cannot bring back a time that
+    /// has already run out.
     private var keepsProfileActiveInBackground: Bool {
         if audioStore.player.isPlaying { return true }
         #if os(iOS)
         if pictureInPicture.isEngaged { return true }
-        if SessionBootstrap.shared.isCarPlayAuthenticated,
+        if LiveTVStore.shared.stream.isPlaying || AirPlayPlayback.shared.isPlaying
+            || SessionBootstrap.shared.isCarPlayAuthenticated,
            !launchPreferences.requiresSelectionAfterBackground() {
             return true
         }
@@ -711,13 +838,7 @@ struct ContentView: View {
     private func markProfileAwayStartIfNeeded(at date: Date = .now) {
         guard router.authState == .authenticated,
               AuthService.shared.profileId != nil else { return }
-        if keepsProfileActiveInBackground {
-            if !launchPreferences.requiresSelectionAfterBackground(at: date) {
-                launchPreferences.clearBackgroundedAt()
-            }
-        } else {
-            launchPreferences.markBackgrounded(at: date)
-        }
+        launchPreferences.markBackgrounded(at: date, stillInUse: keepsProfileActiveInBackground)
     }
 
     /// macOS does not reliably publish a background scene phase before Cmd-Q.
@@ -729,11 +850,15 @@ struct ContentView: View {
         launchPreferences.markBackgrounded(at: date)
     }
 
-    /// If background playback starts, stop the away clock. If it later stops
+    /// If background playback starts, hold the away clock. If it later stops
     /// while Prairie is still hidden, begin a fresh interval at that point.
     private func updateProfileAwayStartForBackgroundPlayback() {
         guard scenePhase == .background else { return }
-        markProfileAwayStartIfNeeded()
+        if keepsProfileActiveInBackground {
+            launchPreferences.holdAwayInterval()
+        } else {
+            markProfileAwayStartIfNeeded()
+        }
     }
 
     /// Turn an expired away interval into the same durable identity boundary
@@ -765,7 +890,6 @@ struct ContentView: View {
             return
         }
         var deactivated = await AuthService.shared.deactivateProfile(
-            preserveRememberedProfile: true,
             markSelectionRequired: true,
             expectedProfileID: expectedProfileID
         )
@@ -783,7 +907,6 @@ struct ContentView: View {
                 return
             }
             deactivated = await AuthService.shared.deactivateProfile(
-                preserveRememberedProfile: true,
                 markSelectionRequired: true,
                 expectedProfileID: expectedProfileID
             )
@@ -1063,7 +1186,6 @@ struct ContentView: View {
         }
         #endif
 
-        guard !url.pathComponents.isEmpty else { return }
         let contentId = url.pathComponents
             .dropFirst()
             .first?
@@ -1219,7 +1341,11 @@ struct ContentView: View {
     /// A return to the foreground after a real background: the profile
     /// return policy, then the refreshes for what may have changed away.
     private func handleReturnFromBackgroundIfNeeded() {
-        guard isReturningFromBackground else { return }
+        // A push, a background refresh or CarPlay may have started Prairie with
+        // nobody at the screen. This process then never saw anyone leave, but
+        // the interval away is still running.
+        let isStillAway = router.authState == .authenticated && launchPreferences.state.backgroundedAt != nil
+        guard isReturningFromBackground || isStillAway else { return }
         isReturningFromBackground = false
         #if os(iOS)
         let backgroundedAt = sceneBackgroundedAt
@@ -1412,21 +1538,7 @@ struct ContentView: View {
             return
         }
         do {
-            _ = try await AuthService.shared.checkServer(url: server)
-            try await AuthService.shared.login(username: username, password: password)
-            let profiles = try await StartupContentPrefetcher.fetchProfiles()
-            guard let profile = profiles.first(where: \.isPrimary)
-                ?? (profiles.count == 1 ? profiles.first : nil) else {
-                print("[DebugAutoLogin] no selectable profile")
-                return
-            }
-            try await AuthService.shared.selectProfile(
-                profileId: profile.id,
-                requiresPIN: profile.hasPin
-            )
-            StartupContentPrefetcher.prefetchAuthenticatedContent()
-            await PlayerSettings.shared.refreshFromServer()
-            router.resetToHome()
+            try await DebugSignIn.run(server: server, username: username, password: password, router: router)
             // A re-login while already authenticated flips no auth state, so
             // nothing else hands the new session over.
             await handOffSignedInSession()

@@ -6,6 +6,7 @@ import SwiftUI
 /// the movie's collections, recommendations and details rails.
 struct TVMovieDetailView: View {
     let detail: ItemDetail
+    var libraryId: Int? = nil
     let isFavorite: Bool
     let inWatchlist: Bool
     let isWatched: Bool
@@ -43,15 +44,10 @@ struct TVMovieDetailView: View {
     let onNavigateToItem: (String) -> Void
     /// On-view description translation status, drawn inside the synopsis.
     var synopsisStatus: DescriptionTranslationStatus? = nil
-    /// Translate Description in the More menu; nil hides it. A More-menu
-    /// item keeps the action reachable without adding a focus stop to the
-    /// hero, whose synopsis is deliberately not focusable.
+    /// Translate Description in the More menu; nil hides it.
     var onTranslateDescription: (() -> Void)? = nil
     /// The viewer's rating, 1...10, nil when unrated.
     var userRating: Int? = nil
-    /// False on the card's provisional copy of the page: the star button is
-    /// shown but takes no input yet.
-    var canRate = false
     /// Nil removes the rating. Nil hides the star button.
     var onSetRating: ((Int?) -> Void)? = nil
 
@@ -81,6 +77,14 @@ struct TVMovieDetailView: View {
                         overlayData: OverlayData.from(detail),
                         overview: detail.overview,
                         synopsisStatus: synopsisStatus,
+                        descriptionReader: {
+                            TVDescriptionView(
+                                detail: detail,
+                                status: synopsisStatus,
+                                runtime: SelectedMediaRuntime.minutes(detail: detail, selectedVersion: currentVersion)
+                            )
+                        },
+                        isRatingEditing: isRatingEditing,
                         factsLine: DetailHeroMetadata.movieFactsLine(from: detail, version: currentVersion),
                         ratings: detail.displayRatings,
                         personalRating: TVHeroPersonalRating(score: userRating, isSeries: false),
@@ -108,24 +112,26 @@ struct TVMovieDetailView: View {
                         if let cast = detail.cast, !cast.isEmpty {
                             castSection(cast: cast)
                         }
-                        trailersSection
-                        if let boxSet {
-                            TVBoxSetRow(
-                                boxSet: boxSet,
-                                currentContentId: detail.contentId,
-                                onFocusChange: centerOnFocus(ScrollSection.boxSet)
-                            )
-                            .tvDetailScrollAnchor(pageScroller, id: ScrollSection.boxSet)
+                        TVDetailSecondarySections(hasCast: detail.cast?.isEmpty == false) {
+                            trailersSection
+                            if let boxSet {
+                                TVBoxSetRow(
+                                    boxSet: boxSet,
+                                    currentContentId: detail.contentId,
+                                    onFocusChange: centerOnFocus(ScrollSection.boxSet)
+                                )
+                                .tvDetailScrollAnchor(pageScroller, id: ScrollSection.boxSet)
+                            }
+                            if let collections = ItemCollectionsRowContent(itemCollections) {
+                                TVItemCollectionsRow(
+                                    content: collections,
+                                    onFocusChange: centerOnFocus(ScrollSection.collections)
+                                )
+                                .tvDetailScrollAnchor(pageScroller, id: ScrollSection.collections)
+                            }
+                            similarSection
+                            detailsSection
                         }
-                        if let collections = ItemCollectionsRowContent(itemCollections) {
-                            TVItemCollectionsRow(
-                                content: collections,
-                                onFocusChange: centerOnFocus(ScrollSection.collections)
-                            )
-                            .tvDetailScrollAnchor(pageScroller, id: ScrollSection.collections)
-                        }
-                        similarSection
-                        detailsSection
                     }
                     .padding(.horizontal, TVDetailLayout.horizontalInset)
                     .padding(.bottom, TVDetailLayout.pageBottomPadding)
@@ -135,7 +141,6 @@ struct TVMovieDetailView: View {
             }
             .ignoresSafeArea()
             .focusScope(detailFocusNamespace)
-            .tvActionPopoverHost()
             .onChange(of: detail.contentId) { _, _ in
                 collectionsModel = nil
             }
@@ -188,6 +193,7 @@ struct TVMovieDetailView: View {
             onFocusChange: { focused in
                 if focused { pageScroller.scrollToTop() }
             },
+            playTarget: .init(contentId: detail.contentId, libraryId: libraryId),
             playbackSelectors: { focus in
                 TVPlaybackActionSelectors(
                     versions: availableVersions,
@@ -221,7 +227,6 @@ struct TVMovieDetailView: View {
             score: userRating,
             isSeries: false,
             isWatched: isWatched,
-            isAvailable: canRate,
             onChange: onSetRating
         )
     }
@@ -349,7 +354,6 @@ struct TVMovieDetailView: View {
         TVTrailersRail(
             entries: trailerEntries,
             onSelect: onSelectTrailer,
-            focusScale: 1.0,
             onFocusChange: centerOnFocus(ScrollSection.trailers)
         )
         .tvDetailScrollAnchor(pageScroller, id: ScrollSection.trailers)

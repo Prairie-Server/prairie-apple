@@ -119,7 +119,7 @@ final class ServerIdentityProbeTests: XCTestCase {
         XCTAssertTrue(decoded[0].unreachableHelp(serverName: "Home").contains("at https://a.example"))
         XCTAssertTrue(decoded[1].unreachableHelp(serverName: "Home").contains("through Tailscale"))
         let unnamed = ServerEndpoint(url: "http://x.example", kind: .provider)
-        XCTAssertTrue(unnamed.unreachableHelp(serverName: "Home").contains("its network provider"))
+        XCTAssertTrue(unnamed.unreachableHelp(serverName: "Home").contains("at http://x.example"))
         XCTAssertNil(ServerIdentity.usable(nil))
         XCTAssertEqual(ServerIdentity.usable(" id "), "id")
     }

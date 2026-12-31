@@ -78,8 +78,8 @@ final class APIv2SubtitleSearchModelsTests: XCTestCase {
 
     func testDownloadOutcomeClassification() throws {
         XCTAssertNil(SubtitleDownloadOutcome.added.message)
-        XCTAssertEqual(SubtitleDownloadOutcome.stored.message, SubtitleDownloadOutcome.storedMessage)
-        XCTAssertEqual(SubtitleDownloadOutcome.unconfirmed.message, SubtitleDownloadOutcome.unconfirmedMessage)
+        XCTAssertEqual(SubtitleDownloadOutcome.stored.message, AppLanguage.string(.subtitleSearchStored))
+        XCTAssertEqual(SubtitleDownloadOutcome.unconfirmed.message, AppLanguage.string(.subtitleSearchUnconfirmed))
         XCTAssertEqual(SubtitleDownloadOutcome.failed("nope").message, "nope")
         XCTAssertTrue(SubtitleDownloadOutcome.stored.holdsResult)
         XCTAssertTrue(SubtitleDownloadOutcome.unconfirmed.holdsResult)

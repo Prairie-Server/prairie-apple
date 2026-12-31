@@ -12,8 +12,8 @@ import Observation
 /// and no error surfaces.
 @MainActor
 @Observable
-final class LiveTVFeatureStore {
-    static let shared = LiveTVFeatureStore()
+final class PrairieLiveTVFeatureStore {
+    static let shared = PrairieLiveTVFeatureStore()
 
     /// False until a successful probe reports at least one enabled channel.
     private(set) var isEnabled = false

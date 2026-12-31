@@ -50,7 +50,7 @@ final class LiveTVChannelListViewInspectorTests: XCTestCase {
     }
 
     func testPopulatedListOpensOnTheGuideWithEveryTab() throws {
-        let channel = LiveTVChannel(
+        let channel = PrairieLiveTVChannel(
             id: "ch-1",
             tunerId: "tuner-a",
             number: "4.1",

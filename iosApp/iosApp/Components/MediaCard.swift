@@ -39,6 +39,21 @@ func mediaCardAccessibilityLabel(
     return components.joined(separator: ", ")
 }
 
+/// The caption and VoiceOver use the same episode count, date and runtime.
+struct EpisodeRailMetadata {
+    let rangeCount: String?
+    let dateAndRuntime: String?
+
+    init(_ episode: EpisodeListItem, locale: Locale) {
+        rangeCount = episode.rangeCountText(locale: locale)
+        dateAndRuntime = EpisodeCardCaption.railMetadata(for: episode)
+    }
+
+    var spoken: String {
+        [rangeCount, dateAndRuntime].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
 /// What a screen reader reads for an episode card in a season rail: a
 /// multi-episode video reads its range, its first episode's title and its
 /// episode count ("Season 1, Episodes 4 to 5, Aliens of London (1), 2 episodes, …").
@@ -47,6 +62,7 @@ func episodeRailAccessibilityLabel(
     isCurrent: Bool,
     isPlayed: Bool,
     episodeLabels: String? = nil,
+    metadata: EpisodeRailMetadata? = nil,
     locale: Locale = AppLanguage.formattingLocale
 ) -> String {
     episodeRailAccessibilityLabel(
@@ -54,8 +70,7 @@ func episodeRailAccessibilityLabel(
         episodeNumber: episode.episodeNumber,
         episodeNumberEnd: episode.episodeNumberEnd,
         title: episode.title,
-        metadata: [episode.rangeCountText(locale: locale), EpisodeCardCaption.railMetadata(for: episode)]
-            .compactMap { $0 }.joined(separator: ", "),
+        metadata: (metadata ?? EpisodeRailMetadata(episode, locale: locale)).spoken,
         isCurrent: isCurrent,
         isPlayed: isPlayed,
         episodeLabels: episodeLabels,
@@ -151,7 +166,6 @@ struct MediaCard: View {
     /// The item behind the card. A tap offers it to the page it opens,
     /// which draws from it until its own detail loads.
     var detailSeedSource: DetailSeedSource? = nil
-    var contextPlayTitle: String? = nil
     var contextDetailTitle: String? = nil
     var onOpenContextDetail: (() -> Void)? = nil
     var onRemoveFromContinueWatching: (() -> Void)? = nil
@@ -182,7 +196,12 @@ struct MediaCard: View {
     var usesProvidedTapAction = false
     var opensContinueWatching = false
 
-    @State private var personalState = MediaCardPersonalState()
+    /// Set by a list that keeps its cards' state (`MediaCardStates`).
+    /// Otherwise the state lives and goes with the card.
+    var keptState: MediaCardState? = nil
+    @State private var ownState = MediaCardState()
+    private var personalState: MediaCardPersonalState { (keptState ?? ownState).personal }
+    private var zoomSourceID: UUID { (keptState ?? ownState).zoomSourceID }
     @EnvironmentObject private var overlayStore: OverlayPrefsStore
     #if !os(tvOS)
     @State private var isShowingAddToCollection = false
@@ -210,10 +229,6 @@ struct MediaCard: View {
             * UICustomizationPreferences.shared.cardPresentation.posterSize.scale
         return aspect.artworkSize(width: width)
     }
-
-    /// This card's own artwork, so the detail zooms from the card that was
-    /// tapped even when the same title is in two rows.
-    @State private var zoomSourceID = UUID()
 
     var body: some View {
         cardBody.mediaActionFeedback(personalState.feedback)
@@ -253,7 +268,6 @@ struct MediaCard: View {
             focusedItemId: focusedItemId,
             itemId: contentId,
             isWatched: isPlayed,
-            contextPlayTitle: contextPlayTitle,
             contextDetailTitle: contextDetailTitle,
             onOpenContextDetail: onOpenContextDetail,
             onRemoveFromContinueWatching: partyRemoval ?? onRemoveFromContinueWatching,
@@ -317,6 +331,7 @@ struct MediaCard: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityDescription)
+        .accessibilityIdentifier(contentId.map { "card.\($0)" } ?? "card")
     }
 
     private var removalTitle: LocalizedStringResource {
@@ -400,19 +415,15 @@ struct MediaCard: View {
                 .episodeSpoilerBlur(hidesEpisodeStill)
                 .frame(width: cardWidth, height: cardHeight)
 
-            // Server / user-customized overlays (resolution, HDR, ratings, …)
-            // sit under the progress bar, and leave the top-right corner to
-            // the watch status below.
-            if let overlayData, overlayStore.enabled {
-                CardOverlays(
-                    data: overlayData,
-                    prefs: overlayStore.prefs,
-                    variant: .poster,
-                    images: overlayStore.images,
-                    hasProgressBar: (progress ?? 0) > 0
-                )
-                .frame(width: cardWidth, height: cardHeight)
-            }
+            CardOverlays(
+                data: overlayStore.enabled ? overlayData : nil,
+                played: isPlayed,
+                episodesLeft: personalState.episodesLeft(userState),
+                prefs: overlayStore.prefs,
+                images: overlayStore.images,
+                hasProgressBar: (progress ?? 0) > 0
+            )
+            .frame(width: cardWidth, height: cardHeight)
 
             if let boxSet {
                 BoxSetCardBadges(boxSet: boxSet)
@@ -422,13 +433,6 @@ struct MediaCard: View {
             if let progress, progress > 0 {
                 ProgressBar(value: progress, belowCornerLabel: boxSet != nil)
             }
-
-            // Shown whether or not badges are on.
-            CardWatchStatus(
-                played: isPlayed,
-                episodesLeft: personalState.episodesLeft(userState),
-                cardWidth: cardWidth
-            )
 
             #if !os(tvOS)
             DownloadedBadgeOverlay(contentId: contentId, padding: 6, clearsProgressBar: (progress ?? 0) > 0)
@@ -459,7 +463,7 @@ struct MediaCard: View {
     private var isPlayed: Bool { personalState.isPlayed(userState) }
 
     private var accessibilityDescription: String {
-        if let boxSet { return boxSet.accessibilityLabel }
+        if let boxSet { return boxSet.accessibilityLabel(locale: locale) }
         let label = mediaCardAccessibilityLabel(
             title: title,
             episodeLabel: episodeAccessibilityLabel,
@@ -521,13 +525,13 @@ private struct FocusableMediaCard<Content: View>: View {
     let focusedItemId: FocusState<String?>.Binding?
     let itemId: String?
     let isWatched: Bool
-    let contextPlayTitle: String?
     let contextDetailTitle: String?
     let onOpenContextDetail: (() -> Void)?
     let onRemoveFromContinueWatching: (() -> Void)?
     let removalTitle: LocalizedStringResource
     let stateMenu: MediaStateMenuItems?
     @ViewBuilder var content: () -> Content
+    @State private var isMenuOpen = false
     @Environment(\.locale) private var locale
 
     @ViewBuilder
@@ -561,6 +565,7 @@ private struct FocusableMediaCard<Content: View>: View {
                 focusedItemId: focusedItemId,
                 itemId: itemId,
                 standaloneFocused: standaloneFocused,
+                isMenuOpen: isMenuOpen,
                 spacing: tvMediaCardCaptionSpacing
             )
         }
@@ -585,15 +590,15 @@ private struct FocusableMediaCard<Content: View>: View {
         .applyPlayPauseAction(playAction)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityDescription)
+        .accessibilityIdentifier(self.itemId.map { "card.\($0)" } ?? "card")
 
         button.mediaCardMenu(
-            hasStateActions: stateMenu != nil,
-            playTitle: contextPlayTitle,
-            play: playAction,
+            isOpen: $isMenuOpen,
             detailTitle: contextDetailTitle,
             openDetail: onOpenContextDetail,
             removalTitle: removalTitle,
-            remove: onRemoveFromContinueWatching
+            remove: onRemoveFromContinueWatching,
+            locale: locale
         ) { stateMenu }
     }
 
@@ -634,9 +639,12 @@ struct TVMediaCardCaption: View {
     let focusedItemId: FocusState<String?>.Binding?
     let itemId: String?
     let standaloneFocused: FocusState<Bool>.Binding?
+    /// The card's long-press menu is open and has the focus.
+    let isMenuOpen: Bool
     let spacing: CGFloat
 
     private var isFocused: Bool {
+        if isMenuOpen { return true }
         guard let focusedItemId, let itemId else { return standaloneFocused?.wrappedValue ?? false }
         return focusedItemId.wrappedValue == itemId
     }

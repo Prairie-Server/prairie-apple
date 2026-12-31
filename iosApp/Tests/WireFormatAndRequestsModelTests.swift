@@ -22,7 +22,7 @@ final class WireFormatAndRequestsModelTests: XCTestCase {
     func testRequestEnumsTolerateUnknown() throws {
         XCTAssertEqual(try decode(RequestMediaType.self, "\"movie\""), .movie)
         XCTAssertEqual(try decode(RequestMediaType.self, "\"future\""), .unknown)
-        XCTAssertEqual(RequestMediaType.series.displayName, "Series")
+        XCTAssertEqual(AppLanguage.string(RequestMediaType.series.displayName), "Series")
         XCTAssertEqual(try decode(RequestStatus.self, "\"queued\""), .queued)
         XCTAssertEqual(try decode(RequestStatus.self, "\"zzz\""), .unknown)
         XCTAssertEqual(try decode(RequestOutcome.self, "\"declined\""), .declined)

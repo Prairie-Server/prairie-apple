@@ -33,8 +33,12 @@ struct SettingsSearchField: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 44)
-        .background(Color.prairieGroupedCell, in: Capsule())
+        .frame(minHeight: 46)
+        .background(Color.prairieSettingsGlass, in: Capsule())
+        .overlay {
+            Capsule()
+                .strokeBorder(Color.prairieSettingsGlassBorder, lineWidth: 1)
+        }
     }
 }
 #endif

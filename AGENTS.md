@@ -6,8 +6,10 @@ contract for playback, sign-in and shared models.
 
 ## Build and test
 
-For large refactors or changes to navigation, behavior or shared contracts, check
-[coordination requirements](CONTRIBUTING.md#before-you-start) before editing.
+For bug fixes, proceed without asking to open an issue. Link an existing
+report when relevant. Apply submission rules to the pull request author.
+Check [coordination requirements](CONTRIBUTING.md#before-you-start) for
+shared contracts and large refactors.
 
 Edit `iosApp/project.yml` and run `cd iosApp && xcodegen generate` after
 target, source layout or signing changes. Preserve bundle IDs and keychain
@@ -20,6 +22,9 @@ Reuse the task’s simulator and signing entitlements. Unsigned builds prove
 compilation only. Resolve routine build problems and ask before risking
 protected state or choosing an ambiguous target. Build and run focused
 XCTest checks for affected platforms.
+
+To reach a screen, play an exact file or track, or change a setting on a running
+Debug build, use [`scripts/prairie-app`](docs/agent-automation.md) before taps.
 
 Read [tvOS focus](docs/tvos-focus.md) before editing tvOS navigation, menus,
 grids or custom controls. Use a stable native focus graph or a single

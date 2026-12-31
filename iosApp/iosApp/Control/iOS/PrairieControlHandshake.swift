@@ -8,6 +8,8 @@ enum PrairieControlHandoffError: LocalizedError, Equatable {
     case cancelled(String)
     case identityChanged
     case invalidResponse
+    /// The TV needs a sign-in, and the viewer never picked it.
+    case notPicked
     /// The connection the handoff ran on closed, or the client moved to
     /// another one.
     case connectionClosed
@@ -27,6 +29,8 @@ enum PrairieControlHandoffError: LocalizedError, Equatable {
             return AppLanguage.string(.remoteErrorIdentityChanged)
         case .invalidResponse:
             return AppLanguage.string(.remoteErrorProfileUnverified)
+        case .notPicked:
+            return AppLanguage.string(.remoteErrorChooseTvFirst)
         case .connectionClosed:
             return AppLanguage.string(.castRemoteErrorLostTv)
         case .replaceConfirmationRequired(_, let message):
@@ -57,7 +61,7 @@ final class PrairieControlHandshake {
     private var helloVersion: Int?
     /// `PrairieControlFeature` names from the TV's hello.
     private var tvFeatures: Set<String> = []
-    private var handoffRequestId: String?
+    private(set) var handoffRequestId: String?
     private var challenge: PrairieControlHandoffChallenge?
     private var ready: PrairieControlHandoffReady?
     private var cancellation: PrairieControlHandoffCancel?
@@ -103,6 +107,7 @@ final class PrairieControlHandshake {
         challenge = nil
         ready = nil
         cancellation = nil
+        changes.notify()
     }
 
     /// Fails every current and future wait with `.connectionClosed`.
@@ -150,8 +155,10 @@ final class PrairieControlHandshake {
     }
 
     private func throwIfCancelled(_ requestId: String) throws {
+        guard handoffRequestId == requestId else { throw CancellationError() }
         guard let cancellation, cancellation.requestId == requestId else { return }
-        let message = cancellation.message ?? AppLanguage.string(.castRemoteErrorSetupCancelled)
+        let provided = cancellation.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let message = provided.isEmpty ? AppLanguage.string(.castRemoteErrorSetupCancelled) : provided
         if cancellation.reason == PrairieControlHandoffCancelReason.replaceConfirmationRequired {
             throw PrairieControlHandoffError.replaceConfirmationRequired(cancellation.nowPlaying, message: message)
         }

@@ -9,7 +9,6 @@ struct PrairieControlMiniBar: View {
     let controller: PrairieControlClient
     var style: NowPlayingBarStyle = .card
     @State private var artwork = PrairieControlArtworkResolver()
-    @State private var spoilers = EpisodeSpoilerPreferences.shared
     /// `.inline` is the minimized-tab-bar slot — collapse to a single line so the
     /// bar fits the compact pill without truncating.
     @Environment(\.nowPlayingAccessoryIsInline) private var isInline
@@ -58,7 +57,7 @@ struct PrairieControlMiniBar: View {
     var body: some View {
         Button { controller.showRemoteControl() } label: {
             HStack(spacing: 12) {
-                thumb
+                NowPlayingPosterThumb(slot: displayedTilePosterSlot, style: style)
                 VStack(alignment: .leading, spacing: 2) {
                     Group {
                         if controller.isReconnecting {
@@ -88,6 +87,17 @@ struct PrairieControlMiniBar: View {
                     }
                 }
                 Spacer(minLength: 8)
+                if PrairieRemoteDevices.shared.hasActivePlayback, !controller.isReconnecting, !isStartingOrSwitching {
+                    Button { PrairieRemotePickerPresenter.present(session: controller.state?.sessionId) } label: {
+                        Image(systemName: PrairieRemoteRoomsButton.symbol)
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(width: 40, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(.remoteDevicesTitle))
+                    .accessibilityIdentifier("minibar.rooms")
+                }
                 if controller.isReconnecting {
                     ProgressView()
                         .frame(width: 24, height: 24)
@@ -163,38 +173,9 @@ struct PrairieControlMiniBar: View {
                 }
             }
         } else if isPlayingTitle {
-            Text(.castPlayingOn(targetName))
+            Text(.castPlayingOn(PrairieRemoteDevices.shared.roomNames(playing: controller.state?.sessionId) ?? targetName))
         } else {
             Text(.castMiniBarToTv(targetName))
-        }
-    }
-
-    /// 2:3 poster sized to sit inside the bar. The system accessory has a fixed
-    /// height (about 48pt expanded, less when inline) and clips anything taller,
-    /// so only the self-sizing card gets the full-size poster.
-    private var thumbSize: CGSize {
-        if isInline { return CGSize(width: 22, height: 33) }
-        if style == .accessory { return CGSize(width: 24, height: 36) }
-        return CGSize(width: 34, height: 50)
-    }
-
-    @ViewBuilder
-    private var thumb: some View {
-        let shape = RoundedRectangle(cornerRadius: style == .accessory ? 4 : 6, style: .continuous)
-        if let slot = displayedTilePosterSlot, !slot.url.isEmpty {
-            AsyncImageView(url: slot.url, contentMode: .fill)
-                .episodeSpoilerBlur(slot.hidesSpoiler(with: spoilers.settings))
-                .frame(width: thumbSize.width, height: thumbSize.height)
-                .clipShape(shape)
-        } else {
-            shape
-                .fill(Color.prairieSurfaceElevated)
-                .frame(width: thumbSize.width, height: thumbSize.height)
-                .overlay {
-                    Image(systemName: "tv")
-                        .font(isInline ? .caption2 : .body)
-                        .foregroundStyle(Color.prairieSecondaryText)
-                }
         }
     }
 }

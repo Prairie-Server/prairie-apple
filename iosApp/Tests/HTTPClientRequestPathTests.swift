@@ -15,6 +15,7 @@ final class HTTPClientRequestPathTests: XCTestCase {
             ConnectionMonitor.healthPath,
             "/api/v2/livetv/channels",
             "api/v2/livetv/sessions/abc",
+            APIv2Probe.brandingConfigurationPath,
         ] {
             XCTAssertTrue(HTTPClient.isPrairieServerPath(path), path)
         }

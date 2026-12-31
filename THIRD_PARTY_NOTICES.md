@@ -17,10 +17,11 @@ The authoritative dependency lock is
 
 | Component | Exact revision | Shipped form | License |
 | --- | --- | --- | --- |
-| AetherEngine 7.82.0 and upstream `main` through `9f61a88a` + Prairie subtitle, HLS authorization and playback recovery patches, every optional component off | `16ee9d866a6dd48f7a171a23736936d9873db37a` | Swift package target linked into each host app | LGPL-3.0-only with AetherEngine's Apple Store / DRM exception |
+| AetherEngine 7.82.0 and upstream `main` through `9f61a88a` + Prairie subtitle, HLS authorization and playback recovery patches, every optional component off | `cede20d201ece364d2b554abae005cf69a594ada` | Swift package target linked into each host app | LGPL-3.0-only with AetherEngine's Apple Store / DRM exception |
 | FFmpegBuild 4.1.4 | `1a76a7b839aaf3c1ae226e081c789767b8008084` | Nine separately embedded dynamic frameworks | See the component table below |
 | LibDovi 2.2.0 | `caff700968700467c089a3f38c8b4180620518b5` | Static `Dovi.xcframework` linked through AetherEngine | MIT packaging; embedded libdovi is MIT |
 | Nuke and NukeUI 13.2.3 | `9e37a277bdb527bf3ae71156ded1423f495f5168` | Swift package targets linked into each host app | MIT |
+| Prairie Direct 0.1.1 | `1add60924c3d1b49750ab70d89d2fb4f91532fe1` | Swift package targets and the static `PrairieDirectC.xcframework` (a Go library) linked into each host app | BSD-3-Clause; the Go runtime and Go modules it links are listed in `PrairieDirect-Third-Party-Notices.txt` |
 
 SwiftPM also resolves SMBClient 0.3.1 because AetherEngine publishes an
 optional `AetherEngineSMB` product. Prairie depends only on the `AetherEngine`
@@ -40,7 +41,8 @@ authorization for native HLS, sidecar subtitles and font bundles, audio-switch
 tracking and dynamic range reporting. The fork also includes the upstream
 fix for zero duration ASS and SSA events from `9ed9577c`. Prairie also preserves
 PGS contrast on white backgrounds, keeps long text cues across seeks
-and assigns distinct names to native HLS subtitle tracks.
+and assigns distinct names to native HLS subtitle tracks. The fork also
+updates decoder selection, startup, buffering, seeking and frame timing.
 
 Upstream offers five optional components that may require additional patent
 licenses. Prairie disables all five by default, including `TrueHDObjectAudio`,
@@ -56,7 +58,7 @@ published under the LGPL at the exact source revision below. The bundled
 acknowledgements include AetherEngine's complete license and exception plus
 the GNU GPL version 3 text incorporated by LGPLv3.
 
-- Exact source: <https://github.com/Silo-Server/AetherEngine/tree/16ee9d866a6dd48f7a171a23736936d9873db37a>
+- Exact source: <https://github.com/Silo-Server/AetherEngine/tree/cede20d201ece364d2b554abae005cf69a594ada>
   (engine pull requests: <https://github.com/Silo-Server/AetherEngine/pull/2>,
   <https://github.com/Silo-Server/AetherEngine/pull/6>,
   <https://github.com/Silo-Server/AetherEngine/pull/15>,
@@ -76,7 +78,13 @@ the GNU GPL version 3 text incorporated by LGPLv3.
   <https://github.com/Silo-Server/AetherEngine/pull/32>,
   <https://github.com/Silo-Server/AetherEngine/pull/33>,
   <https://github.com/Silo-Server/AetherEngine/pull/34>,
-  <https://github.com/Silo-Server/AetherEngine/pull/35>)
+  <https://github.com/Silo-Server/AetherEngine/pull/35>,
+  <https://github.com/Silo-Server/AetherEngine/pull/36>,
+  <https://github.com/Silo-Server/AetherEngine/pull/37>,
+  <https://github.com/Silo-Server/AetherEngine/pull/38>,
+  <https://github.com/Silo-Server/AetherEngine/pull/39>,
+  <https://github.com/Silo-Server/AetherEngine/pull/40>,
+  <https://github.com/Silo-Server/AetherEngine/pull/41>)
 - Upstream base: <https://github.com/superuser404notfound/AetherEngine/tree/9f61a88afb1e87543cc8d7cab4e8b39397266d19>
 - Rebuild input: `Package.swift` and the source tree at that revision
 - Bundled texts: `AetherEngine-LGPL-3.0-App-Store-Exception.txt`,
@@ -96,7 +104,7 @@ Restore CNN (S) in its Metal shaders, even when the player uses another
 scaler. The app bundles bloc97's MIT notice in `Anime4K-MIT.txt`.
 
 - [Anime4K source](https://github.com/bloc97/Anime4K/tree/7684e9586f8dcc738af08a1cdceb024cc184f426)
-- [Generated shaders and license](https://github.com/Silo-Server/AetherEngine/blob/16ee9d866a6dd48f7a171a23736936d9873db37a/Sources/AetherEngine/Video/Metal/LineArtShaderSource.swift)
+- [Generated shaders and license](https://github.com/Silo-Server/AetherEngine/blob/cede20d201ece364d2b554abae005cf69a594ada/Sources/AetherEngine/Video/Metal/LineArtShaderSource.swift)
 
 ## FFmpegBuild and its component libraries
 
@@ -169,6 +177,29 @@ Nuke and NukeUI are distributed under the MIT license, Copyright (c)
 - Exact source:
   <https://github.com/kean/Nuke/tree/9e37a277bdb527bf3ae71156ded1423f495f5168>
 - Bundled text: `Nuke-MIT.txt`
+
+## Prairie Direct
+
+Prairie Direct is distributed under the BSD-3-Clause license, Copyright (c) 2026,
+Silo Media L.L.C. and contributors. Its Swift package carries
+`PrairieDirectC.xcframework`, a static Go library that SwiftPM fetches from the
+0.1.1 release by URL and checksum. The release was built from commit
+`88426c041a157192304c1f0b68d3be4e5d4eccbc`; the tagged commit adds only the
+root `Package.swift`.
+
+The library links the Go runtime and Go modules, among them its engine
+`github.com/darthShadow/shunpike` v0.2.2 and patched forks of quic-go and
+Tailscale. The release's notices list 26 modules for its Apple and Android
+libraries together. Each is under a BSD, MIT, ISC or Apache-2.0 license; none
+asks for its source to be offered. Their license and notice texts are bundled
+as the release ships them.
+
+- Exact source and rebuild script (`scripts/build-xcframework.sh`; `go.mod`
+  and `go.sum` pin every module by version and checksum, and name Go 1.27.5 as
+  the least toolchain):
+  <https://github.com/Prairie-Server/prairie-direct/tree/1add60924c3d1b49750ab70d89d2fb4f91532fe1>
+- Bundled texts: `PrairieDirect-BSD-3-Clause.txt`,
+  `PrairieDirect-Third-Party-Notices.txt`
 
 ## ThumbHash decoder
 

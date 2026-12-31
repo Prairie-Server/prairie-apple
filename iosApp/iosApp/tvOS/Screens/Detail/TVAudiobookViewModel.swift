@@ -15,7 +15,6 @@ enum TVAudiobookStyle {
 /// chapter timeline (`AudiobookPlaybackContext`) the TV screens draw.
 struct TVAudiobookViewModel {
     let detail: ItemDetail
-    let isMarkedFinished: Bool
     /// The shared rules for progress, the primary action and the title.
     let book: BookDetailPresentation
 
@@ -32,7 +31,6 @@ struct TVAudiobookViewModel {
     init(detail: ItemDetail, isMarkedFinished: Bool? = nil) {
         self.detail = detail
         let isMarkedFinished = isMarkedFinished ?? (detail.userData?.played ?? false)
-        self.isMarkedFinished = isMarkedFinished
         let timeline = Timeline.resolve(for: detail)
         self.book = BookDetailPresentation(
             detail: detail, isMarkedFinished: isMarkedFinished,
@@ -146,7 +144,7 @@ struct TVAudiobookViewModel {
             )
         }
         if isFinished {
-            return .finished(line1: AppLanguage.string(.detailAudiobookFinished), line2: runtimeLabel.nonEmptyOrNil)
+            return .finished(line1: AppLanguage.string(.detailAudiobookFinished), line2: runtimeLabel.isEmpty ? nil : runtimeLabel)
         }
         return .notStarted(line1: AppLanguage.string(.detailAudiobookNotStarted), line2: notStartedLine2)
     }
@@ -218,17 +216,15 @@ struct TVAudiobookViewModel {
     @MainActor
     func performPrimary(_ store: AudioPlaybackStore, libraryId: Int? = nil) {
         switch book.primaryAction {
-        case .resume(let position):
-            store.play(contentId: detail.contentId, restart: false, startPosition: position, libraryId: libraryId)
         case .playAgain:
             store.play(contentId: detail.contentId, restart: true, libraryId: libraryId)
-        case .play:
+        case .resume, .play:
+            // The player reads the saved position after any close still
+            // saving one, which this page's copy may predate. An explicit
+            // position is a chapter selection, including chapter one at zero.
             store.play(contentId: detail.contentId, restart: false, libraryId: libraryId)
         }
     }
 }
 
-private extension String {
-    var nonEmptyOrNil: String? { isEmpty ? nil : self }
-}
 #endif

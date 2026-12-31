@@ -47,11 +47,7 @@ struct PhoneDetailPageLayout<Column: View, PaneArtwork: View, PaneSidebar: View,
                 singleColumn
             }
             #else
-            if PhoneDetailHeroLayout.usesSplitLayout(pageSize: page.size, verticalSizeClass: verticalSizeClass) {
-                split
-            } else {
-                singleColumn
-            }
+            singleColumn
             #endif
         }
         .onGeometryChange(for: PageGeometry.self) { proxy in
@@ -86,7 +82,9 @@ struct PhoneDetailPageLayout<Column: View, PaneArtwork: View, PaneSidebar: View,
     private var singleColumn: some View {
         ScrollView(.vertical, showsIndicators: false) {
             column()
+                .detailScrollAnchorContent()
         }
+        .detailScrollAnchoring()
         #if os(macOS)
         // The Mac surface keeps its leading inset to stay clear of the sidebar.
         .ignoresSafeArea(edges: .top)
@@ -146,10 +144,8 @@ struct PhoneDetailPageLayout<Column: View, PaneArtwork: View, PaneSidebar: View,
             .environment(\.statusColumn, statusColumn)
         }
     }
-    #endif
 
     private var split: some View {
-        #if os(iOS)
         PhoneDetailSplitPage(
             page: page,
             activeVerticalFold: activeFold?.orientation == .vertical ? activeFold : nil,
@@ -157,17 +153,8 @@ struct PhoneDetailPageLayout<Column: View, PaneArtwork: View, PaneSidebar: View,
             paneSidebar: paneSidebar,
             paneContent: paneContent
         )
-        #else
-        PhoneDetailSplitPage(
-            page: page,
-            paneArtwork: paneArtwork,
-            paneSidebar: paneSidebar,
-            paneContent: paneContent
-        )
-        #endif
     }
 
-    #if os(iOS)
     /// Half-folded Tabletop detail layout: hero artwork fills the upper pane
     /// cleanly above the horizontal hinge, while interactive actions, metadata,
     /// overview, episodes, and credits scroll in the lower pane below the hinge.
@@ -202,7 +189,9 @@ struct PhoneDetailPageLayout<Column: View, PaneArtwork: View, PaneSidebar: View,
                 }
                 .padding(.top, PrairieTheme.padding)
                 .padding(.bottom, 40)
+                .detailScrollAnchorContent()
             }
+            .detailScrollAnchoring()
             .coordinateSpace(name: PhoneDetailScrollCoordinateSpace.name)
             .phoneDetailScrollTracking(scrollState)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -298,6 +287,16 @@ struct ActiveFoldDivision: Equatable {
         return max(0, (frame.maxX + Self.clearance - sidebarOuterMaxX).rounded(.up))
     }
 
+    /// The device stands like a laptop, wherever the crease crosses the view.
+    static func isTabletop(_ proxy: GeometryProxy) -> Bool {
+        #if canImport(SwiftUICore, _version: 8.0.85)
+        if #available(iOS 27.1, *) {
+            return proxy.reservedRegions(kind: .division).contains { $0.isActive && $0.frame.width > $0.frame.height }
+        }
+        #endif
+        return false
+    }
+
     static func from(_ proxy: GeometryProxy) -> ActiveFoldDivision? {
         #if canImport(SwiftUICore, _version: 8.0.85)
         if #available(iOS 27.1, *) {
@@ -320,6 +319,20 @@ struct ActiveFoldDivision: Equatable {
 struct PhoneDetailSplitChromeMetrics: Equatable {
     let isSplitSidebar: Bool
     let sidebarWidth: CGFloat
+
+    /// Counts the height under the bars, as the page's own layout does. This
+    /// choice shows or hides the navigation bar, so a height without it could
+    /// undo the choice each time, and the layout would never settle.
+    static func resolve(in proxy: GeometryProxy, verticalSizeClass: UserInterfaceSizeClass?) -> Self {
+        resolve(
+            pageSize: CGSize(
+                width: proxy.size.width,
+                height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
+            ),
+            verticalSizeClass: verticalSizeClass,
+            activeFold: ActiveFoldDivision.from(proxy)
+        )
+    }
 
     static func resolve(
         pageSize: CGSize,
@@ -453,13 +466,12 @@ struct PhoneDetailDuoPoseReader<Content: View>: View {
     }
 }
 
+#if os(iOS)
 /// `PhoneDetailPageLayout`'s split page. Its own view, so the top safe area
 /// it reads does not rebuild a single-column page as the area settles.
 private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneContent: View>: View {
     let page: PageGeometry
-    #if os(iOS)
     let activeVerticalFold: ActiveFoldDivision?
-    #endif
     let paneArtwork: () -> PaneArtwork
     let paneSidebar: () -> PaneSidebar
     let paneContent: () -> PaneContent
@@ -499,36 +511,28 @@ private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneCo
         let fadeTop = artworkHeight * 0.66
         let leadTop = leadEnd.map { page.size.height - Self.contentPaneBottomInset - $0 } ?? fadeTop
         let paneTop = (topSafeArea + Self.contentPaneTopInset).rounded(.up)
-        let coverContentTop = max(
-            (topSafeArea + PhoneDetailHeroLayout.splitSidebarMargin + 10).rounded(.up),
-            paneTop
-        )
         // Align to whole points so the top padding moves by whole pixels at
         // every display scale instead of oscillating against subpixel-rounded
         // coordinate-space measurements from `splitPaneLeadEnd()`.
         let contentTop = sidebarOwnsCover
-            ? coverContentTop
+            ? paneTop
             : max(paneTop, min(fadeTop, leadTop).rounded(.down))
         let resolvedSidebarWidth: CGFloat = {
-            #if os(iOS)
             if let activeVerticalFold {
                 return activeVerticalFold.bookSidebarWidth(
                     defaultWidth: page.sidebarWidth,
                     margin: PhoneDetailHeroLayout.splitSidebarMargin
                 )
             }
-            #endif
             return page.sidebarWidth
         }()
         let bookGap: CGFloat = {
-            #if os(iOS)
             if let activeVerticalFold {
                 return activeVerticalFold.bookFoldGap(
                     sidebarWidth: resolvedSidebarWidth,
                     margin: PhoneDetailHeroLayout.splitSidebarMargin
                 )
             }
-            #endif
             return 0
         }()
         return HStack(alignment: .top, spacing: 0) {
@@ -569,7 +573,9 @@ private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneCo
                 paneContent()
                     .coordinateSpace(name: SplitPaneLeadEndKey.space)
                     .padding(.top, contentTop)
+                    .detailScrollAnchorContent()
             }
+            .detailScrollAnchoring()
             .onPreferenceChange(SplitPaneLeadEndKey.self) { end in
                 guard let end, end.isFinite else {
                     if leadEnd != nil { leadEnd = nil }
@@ -608,7 +614,6 @@ private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneCo
     }
 }
 
-#if os(iOS)
 /// The full-bleed landscape page leaves the top of the artwork open and
 /// anchors the hero low enough for the first section to peek out below it.
 private struct PhoneDetailDuoLandscapePage<PaneArtwork: View, Content: View>: View {
@@ -639,7 +644,9 @@ private struct PhoneDetailDuoLandscapePage<PaneArtwork: View, Content: View>: Vi
             content()
                 .padding(.top, contentTop)
                 .padding(.leading, Self.leadingGutter)
+                .detailScrollAnchorContent()
         }
+        .detailScrollAnchoring()
         .environment(\.duoDetailScrollState, scrollState)
         .onPreferenceChange(SplitSidebarOwnsCoverKey.self) { sidebarOwnsCover = $0 }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
@@ -744,7 +751,6 @@ private struct DuoLandscapeArtwork<Artwork: View>: View {
             .accessibilityHidden(true)
     }
 }
-#endif
 
 /// Clips and applies Liquid Glass to the split detail sidebar with corners
 /// concentric to the display bezel on iOS 26+ (so the outer edge gap stays
@@ -752,7 +758,6 @@ private struct DuoLandscapeArtwork<Artwork: View>: View {
 /// keeping the 32pt fallback on iPad and earlier OS releases.
 private struct SplitSidebarGlassSurface: ViewModifier {
     func body(content: Content) -> some View {
-        #if os(iOS)
         if #available(iOS 26.0, *) {
             let shape = ConcentricRectangle(
                 corners: .concentric(minimum: .fixed(PhoneDetailHeroLayout.splitSidebarMinimumCornerRadius)),
@@ -770,15 +775,6 @@ private struct SplitSidebarGlassSurface: ViewModifier {
                 .clipShape(shape)
                 .prairieGlass(in: shape, tint: .black.opacity(0.32))
         }
-        #else
-        let shape = RoundedRectangle(
-            cornerRadius: PhoneDetailHeroLayout.splitSidebarMinimumCornerRadius,
-            style: .continuous
-        )
-        content
-            .clipShape(shape)
-            .prairieGlass(in: shape, tint: .black.opacity(0.32))
-        #endif
     }
 }
 
@@ -866,6 +862,7 @@ private struct SplitPageArtwork<Artwork: View>: View {
             .accessibilityHidden(true)
     }
 }
+#endif
 
 /// Keep each rail a direct child so it lays out as it approaches the viewport.
 struct PhoneDetailBelowFold<Content: View>: View {

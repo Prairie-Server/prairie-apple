@@ -390,6 +390,24 @@ final class ExternalSignInTests: XCTestCase {
         XCTAssertEqual(LoginViewModel.message(for: problem("invalid_token", 401)), "Incorrect username or password.")
     }
 
+    /// A pasted name loses the spaces around it. Spaces in a password are part
+    /// of the password, so the server gets it exactly as typed.
+    @MainActor
+    func testPasswordSignInTrimsTheNameButNeverThePassword() async throws {
+        let (_, _, tokens) = try await makeService(runner: FakeRunner { $0 })
+        let http = HTTPClient(session: stub.makeSession(), tokenStore: tokens)
+        let model = LoginViewModel(auth: AuthService(
+            apiV2Client: APIv2Client(http: http, tokenStore: tokens, isUpdateRequired: { false }),
+            httpClient: http, tokenStore: tokens))
+        stub.reply(path: "/api/v2/auth/login", 401, "")
+        model.username = "  laura@example.com\n"
+        model.password = " pass "
+
+        await model.login(router: AppRouter())
+
+        XCTAssertEqual(try body(stub.requests.first), ["username": "laura@example.com", "password": " pass "])
+    }
+
     // MARK: The handshake end to end
 
     private final class FakeRunner: WebAuthenticationRunning, @unchecked Sendable {
@@ -1466,9 +1484,9 @@ extension ExternalSignInTests {
         let firstStart = try XCTUnwrap(URL(string: Self.startURL + "?code_challenge=c&app_state=first"))
         let secondStart = try XCTUnwrap(URL(string: Self.startURL + "?code_challenge=c&app_state=second"))
         let first = Task { try await runner.authenticate(url: firstStart, callbackScheme: NativeSignIn.callbackScheme) }
-        while sessions.completions.isEmpty { await Task.yield() }
+        guard await eventually({ !sessions.completions.isEmpty }) else { return XCTFail("the first sign-in never started") }
         let second = Task { try await runner.authenticate(url: secondStart, callbackScheme: NativeSignIn.callbackScheme) }
-        while sessions.completions.count < 2 { await Task.yield() }
+        guard await eventually({ sessions.completions.count == 2 }) else { return XCTFail("the second sign-in never started") }
 
         do {
             _ = try await first.value

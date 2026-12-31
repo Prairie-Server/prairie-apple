@@ -235,7 +235,7 @@ struct LiveTVChannelListView: View {
     }
 
     @ViewBuilder
-    private func guideChannelSection(_ channel: LiveTVChannel) -> some View {
+    private func guideChannelSection(_ channel: PrairieLiveTVChannel) -> some View {
         Section {
             let programs = viewModel.programs(for: channel.id)
             if programs.isEmpty {
@@ -285,7 +285,7 @@ struct LiveTVChannelListView: View {
         }
     }
 
-    private func guideProgramCard(_ program: LiveTVProgram) -> some View {
+    private func guideProgramCard(_ program: PrairieLiveTVProgram) -> some View {
         let canRecord = program.stop > Date()
             && !program.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: 6) {
@@ -344,7 +344,7 @@ struct LiveTVChannelListView: View {
         .accessibilityIdentifier("livetv-channel-list")
     }
 
-    private var filteredChannels: [LiveTVChannel] {
+    private var filteredChannels: [PrairieLiveTVChannel] {
         let query = channelFilter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !query.isEmpty else { return viewModel.channels }
         return viewModel.channels.filter { channel in
@@ -473,7 +473,7 @@ struct LiveTVChannelListView: View {
     }
 
     @ViewBuilder
-    private func channelRow(_ channel: LiveTVChannel) -> some View {
+    private func channelRow(_ channel: PrairieLiveTVChannel) -> some View {
         let slot = viewModel.nowNextByChannel[channel.id] ?? LiveTVNowNext()
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -531,7 +531,7 @@ struct LiveTVChannelListView: View {
     }
 
     @ViewBuilder
-    private func epgLine(label: String, program: LiveTVProgram, allowRecord: Bool) -> some View {
+    private func epgLine(label: String, program: PrairieLiveTVProgram, allowRecord: Bool) -> some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(label) — \(program.displayTitle)")
@@ -556,14 +556,14 @@ struct LiveTVChannelListView: View {
         }
     }
 
-    private func timeRange(_ program: LiveTVProgram) -> String {
+    private func timeRange(_ program: PrairieLiveTVProgram) -> String {
         let formatter = DateFormatter()
         formatter.timeStyle = .short
         formatter.dateStyle = .none
         return "\(formatter.string(from: program.start)) – \(formatter.string(from: program.stop))"
     }
 
-    private func play(_ channel: LiveTVChannel) async {
+    private func play(_ channel: PrairieLiveTVChannel) async {
         startingChannelId = channel.id
         defer { startingChannelId = nil }
         do {

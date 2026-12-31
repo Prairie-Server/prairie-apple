@@ -64,7 +64,6 @@ struct CalendarEvent: Codable, Identifiable {
     let airDate: String?
     let airTime: String?
     let airAt: String?
-    let airTimezone: String?
     let localAirDate: String?
     @ArtworkURL var posterUrl: String?
     let posterThumbhash: String?
@@ -92,6 +91,9 @@ struct CalendarEvent: Codable, Identifiable {
     }
 
     var isWatched: Bool { watched == true }
+
+    /// The API puts a season's title in episode_title for premiere placeholders.
+    var displayEpisodeTitle: String? { type == "episode" ? episodeTitle : nil }
 
     /// "S5 · E14" for episodes, "Season 2" for season premieres.
     func episodeSubtitle(locale: Locale) -> String? {
