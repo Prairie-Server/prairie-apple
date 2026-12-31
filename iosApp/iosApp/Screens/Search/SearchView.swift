@@ -888,8 +888,7 @@ struct SearchView: View {
         #if os(tvOS)
         HStack {
             Spacer()
-            ProgressView()
-                .tint(.prairieOnSurface)
+            RisingSunLoading()
                 .padding()
             Spacer()
         }

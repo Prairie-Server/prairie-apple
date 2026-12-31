@@ -77,3 +77,8 @@ iosApp/iosApp/Screens/Settings/SettingsViewModel.swift	1	AppUpdateChecker\.check
 .github/workflows/unit-tests.yml	1	check-xccov-coverage\.sh	Networking coverage gate
 .github/workflows/unit-tests.yml	1	LiveTVModelDecodingTests	Live TV decoding tests run in CI
 .github/workflows/prairie-invariants.yml	1	check-prairie-invariants\.sh	this guard
+
+# --- Prairie artwork: the rising-sun loading animation, not Silo's splash.
+iosApp/iosApp/Components/LoadingView.swift	1	RisingSunLoading\(	Prairie loading animation
+iosApp/iosApp/Components/StartupSplashView.swift	1	RisingSunIcon\(	Prairie startup splash
+iosApp/iosApp/DesignSystem/Marquee/MarqueeTV.swift	1	PrairieIconArt\(	Prairie icon in the setup steps

@@ -64,8 +64,7 @@ struct OnboardingTourView: View {
             MarqueeScrim(style: .ambient)
             Group {
                 if viewModel.isLoading || viewModel.steps.isEmpty {
-                    ProgressView()
-                        .tint(Color.prairieOnSurface)
+                    RisingSunLoading()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     tourBody

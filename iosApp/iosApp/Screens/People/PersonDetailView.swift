@@ -521,8 +521,7 @@ private struct PhonePersonDetailContent: View {
                     filmographyHeader
 
                     if viewModel.items.isEmpty && viewModel.isLoadingItems {
-                        ProgressView()
-                            .tint(.prairieOnSurface)
+                        RisingSunLoading()
                             .frame(maxWidth: .infinity, minHeight: 180)
                     } else if let error = viewModel.error, viewModel.items.isEmpty {
                         ErrorView(state: error, onRetry: { Task { await viewModel.reload() } })

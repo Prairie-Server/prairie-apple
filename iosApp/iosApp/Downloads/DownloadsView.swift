@@ -21,7 +21,7 @@ struct DownloadStoreGate<Content: View>: View {
                     if retry {
                         Button(.commonRetry) { retry = false }
                     } else {
-                        ProgressView()
+                        RisingSunLoading()
                             .task {
                                 await manager.ensureCapability()
                                 if !Task.isCancelled { retry = true }
