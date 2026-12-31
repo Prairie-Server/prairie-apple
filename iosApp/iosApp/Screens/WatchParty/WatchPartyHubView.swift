@@ -1458,12 +1458,12 @@ private struct WatchPartyHostControlsOverlay: View {
                 Text(.watchPartyOptionsTitle).font(.system(size: 38, weight: .semibold)).foregroundStyle(Color.prairieOnSurface)
                 if room.selfCanManageRoom {
                     if room.phase == .lobby, session.capabilities?.selectionModeSwitch == true {
-                        row(.watchPartyOptionsWhoChooses,
+                        row(.watchPartyOptionsWhoChooses, systemImage: "hand.point.up.left",
                             value: room.selectionMode == .vote ? .watchPartyOptionsEveryoneVotes : .watchPartyOptionsHostChooses, id: .mode) {
                             Task { await session.setMode(room.selectionMode == .vote ? .hostPick : .vote) }
                         }
                     }
-                    row(.watchPartyOptionsPlaybackControls, value: room.controlLabel, id: .policy) {
+                    row(.watchPartyOptionsPlaybackControls, systemImage: "playpause", value: room.controlLabel, id: .policy) {
                         let policy = WatchPartyLobbyPolicy.toggledGuestPolicy(for: room)
                         if session.hasUpgrades {
                             session.allowGuestControls(policy == .guestPlayPause)
@@ -1472,17 +1472,17 @@ private struct WatchPartyHostControlsOverlay: View {
                         }
                     }
                     if session.hasUpgrades, room.selectionMode == .hostPick {
-                        row(.watchPartyNextAfter, value: room.autoAdvance ? .watchPartyNextAuto : .watchPartyNextWait, id: .advance) {
+                        row(.watchPartyNextAfter, systemImage: "forward.end", value: room.autoAdvance ? .watchPartyNextAuto : .watchPartyNextWait, id: .advance) {
                             session.setAutoAdvance(!room.autoAdvance)
                         }
                     }
                     if room.phase == .playing, session.capabilities?.stopPlayback == true {
-                        row(.watchPartyOptionsReturnToLobby, value: nil, id: .stop) { Task { await session.stopPlayback() }; dismiss() }
+                        row(.watchPartyOptionsReturnToLobby, systemImage: "arrow.uturn.backward", value: nil, id: .stop) { Task { await session.stopPlayback() }; dismiss() }
                     }
-                    row(.watchPartyOptionsEnd, value: nil, id: .end, destructive: true) { dismiss(); onEnd() }
+                    row(.watchPartyOptionsEnd, systemImage: "xmark.circle", value: nil, id: .end, destructive: true) { dismiss(); onEnd() }
                 }
-                row(.watchPartyOptionsLeave, value: nil, id: .leave, destructive: true) { dismiss(); session.leaveRoom() }
-                row(.watchPartyOptionsClose, value: nil, id: .close, action: dismiss)
+                row(.watchPartyOptionsLeave, systemImage: "rectangle.portrait.and.arrow.forward", value: nil, id: .leave, destructive: true) { dismiss(); session.leaveRoom() }
+                row(.watchPartyOptionsClose, systemImage: "xmark", value: nil, id: .close, action: dismiss)
             }
             .padding(48)
             .frame(width: 900)
@@ -1501,9 +1501,10 @@ private struct WatchPartyHostControlsOverlay: View {
         .onAppear { focused = .close }
     }
 
-    private func row(_ title: LocalizedStringResource, value: LocalizedStringResource?, id: Row, destructive: Bool = false, action: @escaping () -> Void) -> some View {
+    private func row(_ title: LocalizedStringResource, systemImage: String, value: LocalizedStringResource?, id: Row, destructive: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack {
+            HStack(spacing: 16) {
+                Image(systemName: systemImage).font(.system(size: 24, weight: .medium)).frame(width: 36)
                 Text(title).font(.system(size: 26, weight: .medium))
                 Spacer()
                 if let value { Text(value).font(.system(size: 24)).opacity(0.7) }

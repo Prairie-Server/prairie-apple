@@ -45,6 +45,15 @@ class StatusLabels(unittest.TestCase):
             r'Text("Status: \(run.status)")',
             r'Text("\(time(run)) · \(run.status)")',
             r'Text("\(run.status.capitalized) · \(name)")',
+            'Label(run.status, systemImage: "clock")',
+            "Text(run.status!)",
+            "Text(run.status.rawValue)",
+            r'Text("See // \(run.status)")',
+        )
+        self.assert_fine(
+            ".swift",
+            'Label(statusLabel(run.status), systemImage: "clock")',
+            'let example = "Text(run.status)"',
         )
         self.assert_fine(".swift", r'Text("\(label(run.status)) · \(name)")', "Text(status)", "Text(run.statusLabel)")
 

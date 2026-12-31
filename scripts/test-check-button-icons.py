@@ -47,6 +47,25 @@ class KotlinTest(unittest.TestCase):
             names(check.Kotlin, 'TextButton(onClick = a) { /* Icon(x) */ Text("Icon(y)") }'), ["TextButton"]
         )
 
+    def test_icon_has_to_stay(self):
+        button = "TextButton(onClick = a) { %s }"
+        self.assertEqual(names(check.Kotlin, button % 'if (showIcon) Icon(x, null)\nText("Save")'), ["TextButton"])
+        self.assertEqual(
+            names(check.Kotlin, button % 'if (busy) { Text("Saving") } else { Icon(x, null); Text("Save") }'),
+            ["TextButton"],
+        )
+        self.assertEqual(
+            names(check.Kotlin, button % 'if (busy) { CircularProgressIndicator() } else { Icon(x, null) }\nText("Save")'),
+            [],
+        )
+
+    def test_spinner_drawn_by_the_button(self):
+        button = 'TextButton(onClick = a, isLoading = %s) { if (busy) { Text("Saving") } else { Icon(x, null); Text("Save") } }'
+        self.assertEqual(names(check.Kotlin, button % "busy"), [])
+        self.assertEqual(names(check.Kotlin, button % "other"), ["TextButton"])
+        negated = 'TextButton(onClick = a, isLoading = busy) { if (!busy) Icon(x, null)\nText("Save") }'
+        self.assertEqual(names(check.Kotlin, negated), [])
+
 
 class SwiftTest(unittest.TestCase):
     def test_text_button(self):
@@ -75,12 +94,64 @@ class SwiftTest(unittest.TestCase):
         source = "Button { a() } label: { Text(title) }\nImage(name).accessibilityHidden(true)"
         self.assertEqual(names(check.Swift, source), ["Button"])
 
+    def test_title_only_label(self):
+        label = 'Label("Save", systemImage: "folder").labelStyle(%s)'
+        button = "Button { a() } label: { %s }"
+        self.assertEqual(names(check.Swift, button % (label % ".titleOnly")), ["Button"])
+        self.assertEqual(names(check.Swift, button % (label % ".titleAndIcon")), [])
+
+    def test_helper_of_a_helper(self):
+        source = "struct A: View { var body: some View { Button { a() } label: { outer } }\n private var outer: some View { inner }\n private var inner: some View { %s } }"
+        self.assertEqual(names(check.Swift, source % "Text(title)"), ["Button"])
+        self.assertEqual(names(check.Swift, source % 'Label(title, systemImage: "play")'), [])
+
+    def test_action_code_is_not_an_icon(self):
+        self.assertEqual(names(check.Swift, 'Button(action: { iconCache.clear() }) { Text("Save") }'), ["Button"])
+
+    def test_icon_in_one_branch(self):
+        button = "Button { a() } label: { %s }"
+        self.assertEqual(
+            names(check.Swift, button % 'if showIcon { Image(systemName: "play") }\nText(title)'), ["Button"]
+        )
+        self.assertEqual(names(check.Swift, button % "if busy { Text(wait) } else { Text(title) }"), ["Button"])
+
+    def test_neighbour_selection_does_not_exempt(self):
+        self.assertEqual(names(check.Swift, 'Button("Save") { save() }\nRow(isSelected: true)'), ["Button"])
+
+    def test_checkmark_option_row(self):
+        button = "Button { pick() } label: { %s }"
+        for label in (
+            'HStack { Text(title); if on { Image(systemName: "checkmark") } }',
+            'if on { Label(title, systemImage: "checkmark") } else { Text(title) }',
+            'Text(title)\nif on { Image(systemName: "checkmark") } else { clearCheckmark }',
+        ):
+            with self.subTest(label):
+                self.assertEqual(names(check.Swift, button % label), [])
+        copied = 'if copied { Label("Copied", systemImage: "checkmark") } else { Text("Copy") }'
+        self.assertEqual(names(check.Swift, button % copied), ["Button"])
+
+    def test_spinner_drawn_by_the_style(self):
+        button = 'Button { a() } label: { if busy { Text(wait) } else { Label(title, systemImage: "play") } }'
+        self.assertEqual(names(check.Swift, button), ["Button"])
+        self.assertEqual(names(check.Swift, button + "\n.buttonStyle(.marquee(.primary, isLoading: busy))"), [])
+
+    def test_card_and_keypad_styles(self):
+        button = "Button { a() } label: { Text(title) }.buttonStyle(%s())"
+        self.assertEqual(names(check.Swift, button % "TVCardOutlineButtonStyle"), [])
+        self.assertEqual(names(check.Swift, button % "NumberPadButtonStyle"), [])
+        self.assertEqual(names(check.Swift, button % "PlainButtonStyle"), ["Button"])
+
 
 class DartTest(unittest.TestCase):
     def test_text_button(self):
         self.assertEqual(names(check.Dart, "TextButton(onPressed: a, child: Text('Save'))"), ["TextButton"])
         self.assertEqual(
             names(check.Dart, "TextButton.icon(onPressed: a, icon: Icon(Icons.save), label: Text('Save'))"), []
+        )
+
+    def test_null_icon(self):
+        self.assertEqual(
+            names(check.Dart, "TextButton.icon(onPressed: a, icon: null, label: Text('Save'))"), ["TextButton.icon"]
         )
 
     def test_selection_control(self):

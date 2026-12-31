@@ -31,7 +31,8 @@ struct OnboardingTourView: View {
                             if verticalToolbarEdge != nil {
                                 Label(.firstRunTourSkip, systemImage: "xmark")
                             } else {
-                                Text(.firstRunTourSkip)
+                                Label(.firstRunTourSkip, systemImage: "xmark")
+                                    .labelStyle(.titleAndIcon)
                             }
                         }
                         .disabled(viewModel.isSaving)

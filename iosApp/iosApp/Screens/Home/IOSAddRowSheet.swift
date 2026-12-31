@@ -474,12 +474,10 @@ private struct IOSConfigureRecipeRowView: View {
                         selectPreset(preset)
                     } label: {
                         HStack(spacing: 12) {
-                            if let symbol = AddRowCatalog.presetSymbol(for: preset.key) {
-                                Image(systemName: symbol)
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(isSelected ? Color.prairiePrimary : Color.prairieSecondaryText)
-                                    .frame(width: 22)
-                            }
+                            Image(systemName: AddRowCatalog.presetSymbol(for: preset.key) ?? "square.grid.2x2")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(isSelected ? Color.prairiePrimary : Color.prairieSecondaryText)
+                                .frame(width: 22)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(preset.displayName)

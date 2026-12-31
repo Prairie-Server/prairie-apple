@@ -498,7 +498,11 @@ struct BrowseSortMenuItems: View {
                         Image(systemName: viewModel.filterState.effectiveOrder == .asc ? "arrow.up" : "arrow.down")
                     }
                 } else {
-                    Text(key.label)
+                    Label {
+                        Text(key.label)
+                    } icon: {
+                        Image(systemName: "arrow.up.arrow.down")
+                    }
                 }
             }
         }

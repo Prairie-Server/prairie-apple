@@ -15,6 +15,14 @@ private enum LiveTVTab: String, CaseIterable, Identifiable {
         case .recordings: return "My recordings"
         }
     }
+
+    var systemImage: String {
+        switch self {
+        case .guide: return "calendar"
+        case .channels: return "tv"
+        case .recordings: return "record.circle"
+        }
+    }
 }
 
 /// Live TV tab: guide grid, channel lineup, and recordings.
@@ -166,6 +174,7 @@ struct LiveTVChannelListView: View {
                         }
                     } label: {
                         HStack(spacing: 6) {
+                            Image(systemName: tab.systemImage)
                             Text(tab.title)
                             if tab == .recordings, !viewModel.scheduledRecordings.isEmpty {
                                 Text("\(viewModel.scheduledRecordings.count)")
@@ -392,12 +401,13 @@ struct LiveTVChannelListView: View {
     /// one shows with spaces and a capital instead of raw.
     private func recordingStatusLabel(_ status: String) -> String {
         switch status.lowercased() {
+        case "pending": "Pending"
         case "scheduled": "Scheduled"
         case "recording", "in_progress": "Recording"
         case "completed": "Completed"
         case "failed": "Failed"
         case "cancelled", "canceled": "Cancelled"
-        default: status.prefix(1).uppercased() + status.dropFirst().replacingOccurrences(of: "_", with: " ")
+        default: status.prefix(1).uppercased() + status.dropFirst().lowercased().replacingOccurrences(of: "_", with: " ")
         }
     }
 
