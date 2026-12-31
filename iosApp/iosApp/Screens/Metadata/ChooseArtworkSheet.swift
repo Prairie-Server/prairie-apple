@@ -69,7 +69,7 @@ struct ChooseArtworkSheet: View {
             .navigationTitle(Text(.curationChooseArtworkTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(.commonDone, systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(.commonDone, systemImage: "checkmark") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) { filters }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(.curationApply, systemImage: "checkmark") {

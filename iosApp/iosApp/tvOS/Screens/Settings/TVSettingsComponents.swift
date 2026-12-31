@@ -493,6 +493,7 @@ struct TVSettingsConfirmationOverlay: View {
     let title: LocalizedStringResource
     var message: LocalizedStringResource? = nil
     let confirmTitle: LocalizedStringResource
+    let confirmSymbol: String
     var additionalDestructiveTitle: LocalizedStringResource? = nil
     let cancel: () -> Void
     let confirm: () -> Void
@@ -533,7 +534,7 @@ struct TVSettingsConfirmationOverlay: View {
                         .focused($focusedAction, equals: .cancel)
 
                     Button(action: confirm) {
-                        Label(confirmTitle, systemImage: "checkmark")
+                        Label(confirmTitle, systemImage: confirmSymbol)
                             .font(.system(size: 24, weight: .semibold))
                             .frame(maxWidth: .infinity, alignment: .center)
                             .lineLimit(1)

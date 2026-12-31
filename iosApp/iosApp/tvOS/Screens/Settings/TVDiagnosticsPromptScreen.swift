@@ -44,6 +44,7 @@ struct TVDiagnosticsPromptScreen: View {
                     title: .diagnosticsAlwaysSendConfirmTitle,
                     message: .diagnosticsAlwaysSendPromptMessageMany,
                     confirmTitle: .diagnosticsAlwaysSendConfirm,
+                    confirmSymbol: "paperplane.fill",
                     cancel: cancelAlwaysConfirmation,
                     confirm: confirmAlwaysSend
                 )

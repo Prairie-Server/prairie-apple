@@ -45,6 +45,7 @@ struct TVDiagnosticsConsentScreen: View {
                     title: .diagnosticsAlwaysSendConfirmTitle,
                     message: .diagnosticsAlwaysSendSettingsMessageTv,
                     confirmTitle: .diagnosticsAlwaysSendConfirm,
+                    confirmSymbol: "paperplane.fill",
                     cancel: cancelConfirmation,
                     confirm: { confirm(.always) }
                 )
@@ -56,6 +57,7 @@ struct TVDiagnosticsConsentScreen: View {
                         ? LocalizedStringResource.diagnosticsTurnOffHostedMessageTv
                         : .diagnosticsTurnOffSelfHostedMessageTv,
                     confirmTitle: .diagnosticsTurnOffConfirm,
+                    confirmSymbol: "nosign",
                     cancel: cancelConfirmation,
                     confirm: { confirm(.never) }
                 )

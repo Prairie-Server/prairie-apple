@@ -136,6 +136,7 @@ struct RestoredServerRecoveryView: View {
                     title: .setupRecoveryForgetTitle,
                     message: .verbatim(forgetMessage),
                     confirmTitle: .setupRecoveryForgetConfirm,
+                    confirmSymbol: "trash",
                     cancel: cancelForget,
                     confirm: confirmForget
                 )

@@ -29,6 +29,7 @@ struct ServerListView: View {
                     title: .serversRemoveConfirmTitle,
                     message: .serversRemoveBodyAppleTv(entry.displayName),
                     confirmTitle: .serversRemoveConfirm,
+                    confirmSymbol: "trash",
                     cancel: { dismissRemoveConfirmation(for: entry) },
                     confirm: { remove(entry) }
                 )

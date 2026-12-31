@@ -21,12 +21,12 @@ struct MacBufferingQualityPill: View {
             HStack(spacing: 10) {
                 MacPlayerPillButton(
                     title: pill.kind.primaryAction,
-                    systemImage: pill.kind == .prompt ? "arrow.down" : "arrow.uturn.backward",
+                    systemImage: pill.kind.primarySymbol,
                     pill: nil,
                     action: onPrimary
                 )
                 if let secondary = pill.kind.secondaryAction {
-                    MacPlayerPillButton(title: secondary, systemImage: "checkmark", pill: nil, action: onSecondary)
+                    MacPlayerPillButton(title: secondary, systemImage: BufferingQualityController.PillKind.keepSymbol, pill: nil, action: onSecondary)
                 }
             }
         }
