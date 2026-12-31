@@ -402,7 +402,9 @@ final class APIv2CatalogReadProjectionTests: XCTestCase {
         XCTAssertEqual(season.userData?.inProgressCount, 1)
 
         let episodes = try EpisodesResponse(episodes: decode([APIv2CatalogRead.Episode].self, #"""
-        [{ "air_date": "2024-01-02", "content_id": "episode:1", "episode_number": 3,
+        [{ "air_date": "2024-01-02", "content_id": "episode:1", "episode_number": 3, "episode_number_end": 4,
+           "spanned_episodes": [{ "content_id": "episode:2", "episode_number": 4, "title": "Four",
+                                  "overview": "E4", "machine_translated_fields": ["overview"] }],
            "files": [{ "audio_channels": 6, "codec_video": "h264", "container": "mp4",
                        "file_id": "9", "file_size": 1000, "hdr": false, "resolution": "1080p" }],
            "imdb_id": "tt2", "overview": "E3", "runtime": 45, "season_number": 1,
@@ -413,6 +415,11 @@ final class APIv2CatalogReadProjectionTests: XCTestCase {
         """#).map { try EpisodeListItem(catalog: $0) })
         let episode = try XCTUnwrap(episodes.episodes.first)
         XCTAssertEqual(episode.episodeNumber, 3)
+        XCTAssertEqual(episode.episodeNumberEnd, 4)
+        XCTAssertEqual(episode.spannedEpisodes, [
+            SpannedEpisode(contentId: "episode:2", episodeNumber: 4, title: "Four", overview: "E4",
+                           machineTranslatedFields: ["overview"]),
+        ])
         XCTAssertEqual(episode.runtime, 45)
         XCTAssertEqual(episode.stillUrl, "https://cdn.example/e3.jpg")
         XCTAssertEqual(episode.userData?.lastFileId, 9)

@@ -1075,4 +1075,226 @@ final class NetworkingPrairieTokenStoreGateFillTests: XCTestCase {
         XCTAssertTrue(restoredRejected)
         XCTAssertEqual(restoredAccess, "t3")
     }
+
+    private func decodeJSON<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
+        try HTTPClient.makeJSONDecoder().decode(type, from: Data(json.utf8))
+    }
+
+    // MARK: - JSONMemberSlice
+
+    private func slice(_ key: String, _ json: String) -> String? {
+        JSONMemberSlice.value(of: key, inObject: Data(json.utf8)).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    func testMemberSliceReturnsTheBytesAsReceived() {
+        XCTAssertEqual(slice("plan", #" { "a" : 1 , "plan" : { "n": 1.0, "s": "}]\"" , "l": [1, {}] } , "b":null}"#),
+                       #"{ "n": 1.0, "s": "}]\"" , "l": [1, {}] }"#)
+        XCTAssertEqual(slice("plan", #"{"plan":[1, [2]]}"#), "[1, [2]]")
+        XCTAssertEqual(slice("plan", #"{"plan":"a\"b","x":1}"#), #""a\"b""#)
+        XCTAssertEqual(slice("plan", #"{"plan":1.50}"#), "1.50")
+        XCTAssertEqual(slice("plan", "{\"plan\":true\n}"), "true")
+        XCTAssertEqual(slice("plan", #"{"plan":1,"plan":2}"#), "2", "the last repeat wins")
+        XCTAssertEqual(slice("plan", #"{"\u0070lan":3,"other\n":4}"#), "3", "a key may use escapes")
+        XCTAssertEqual(slice("b", #"{"a":{"b":1},"b":2}"#), "2", "only top-level members count")
+    }
+
+    func testMemberSliceRejectsWhatIsNotAnObjectWithTheMember() {
+        for json in ["", "[]", "{}", #"{"a":1}"#, #"{"plan"}"#, #"{"plan":}"#, #"{"plan":"#, #"{"plan":1"#,
+                     #"{"plan":1 2}"#, #"{"plan":"open"#, #"{"plan":"open\"#, #"{"plan":{"a":1"#,
+                     #"{"plan":["open"#, #"{plan:1}"#, #"{"plan":1,}"#, #"{"\uZZZZ":1}"#] {
+            XCTAssertNil(slice("plan", json), json)
+        }
+    }
+
+    // MARK: - Section collection cards
+
+    func testServerCollectionCardDecodesRoundTripsAndDraws() throws {
+        let card = try decodeJSON(SectionCollectionCard.self, #"""
+        {"id":"c1","source":"library","library_id":"7","title":"Heist films","poster_url":"https://cdn.example/p.jpg",
+         "poster_thumbhash":"ph","backdrop_url":"https://cdn.example/b.jpg","backdrop_thumbhash":"bh","item_count":12}
+        """#)
+        XCTAssertEqual(card.source, .library(libraryId: 7))
+        XCTAssertEqual(card.rowKey, "library:c1")
+        XCTAssertFalse(card.isPersonal)
+        XCTAssertNil(card.creatorProfileId)
+        XCTAssertEqual(card.posterUrl, "https://cdn.example/p.jpg")
+        XCTAssertEqual(card.backdropUrl, "https://cdn.example/b.jpg")
+        XCTAssertEqual(card.backdropThumbhash, "bh")
+
+        let cached = try JSONDecoder().decode(SectionCollectionCard.self, from: JSONEncoder().encode(card))
+        XCTAssertEqual(cached, card)
+
+        let drawn = card.libraryCollection
+        XCTAssertEqual(drawn.id, "c1")
+        XCTAssertEqual(drawn.name, "Heist films")
+        XCTAssertEqual(drawn.itemCount, 12)
+        XCTAssertEqual(drawn.posterThumbhash, "ph")
+        XCTAssertEqual(drawn.kind, .regular)
+    }
+
+    func testPersonalCollectionCardDropsEmptyTextAndABadBackdrop() throws {
+        let card = try decodeJSON(SectionCollectionCard.self, #"""
+        {"id":"u1","source":"user","creator_profile_id":"p1","title":"Mine","poster_url":"","poster_thumbhash":"",
+         "backdrop_url":5,"backdrop_thumbhash":6}
+        """#)
+        XCTAssertEqual(card.source, .user(creatorProfileId: "p1"))
+        XCTAssertEqual(card.rowKey, "user:u1")
+        XCTAssertTrue(card.isPersonal)
+        XCTAssertEqual(card.creatorProfileId, "p1")
+        XCTAssertNil(card.posterUrl)
+        XCTAssertNil(card.posterThumbhash)
+        XCTAssertNil(card.backdropUrl)
+        XCTAssertNil(card.backdropThumbhash)
+        XCTAssertEqual(card.itemCount, 0)
+        XCTAssertEqual(card.libraryCollection.kind, .userCollections)
+        XCTAssertEqual(card.libraryCollection.creatorProfileId, "p1")
+        XCTAssertEqual(try JSONDecoder().decode(SectionCollectionCard.self, from: JSONEncoder().encode(card)), card)
+
+        let built = SectionCollectionCard(id: "u2", source: .user(creatorProfileId: nil), title: "Built", itemCount: 1)
+        XCTAssertNil(built.creatorProfileId)
+        XCTAssertNil(built.posterUrl)
+    }
+
+    func testCollectionCardsNoPageCouldOpenAreDroppedOneByOne() throws {
+        let cards = try decodeJSON([LossyElement<SectionCollectionCard>].self, #"""
+        [{"id":"a","source":"library","title":"No library","poster_url":""},
+         {"id":"b","source":"studio","title":"Unknown source","poster_url":""},
+         {"id":"c","source":"user","creator_profile_id":"","title":"Kept","poster_url":""}]
+        """#).compactMap(\.value)
+        XCTAssertEqual(cards.map(\.id), ["c"])
+        XCTAssertEqual(cards.first?.source, .user(creatorProfileId: nil))
+    }
+
+    func testCollectionOwnershipAndExtraType() throws {
+        let owned = try decodeJSON(UserCollection.self, #"{"id":"1","name":"Mine","creator_profile_id":"p1"}"#)
+        XCTAssertTrue(owned.isOwnedBy(profileId: "p1"))
+        XCTAssertFalse(owned.isOwnedBy(profileId: "p2"))
+        XCTAssertFalse(owned.isOwnedBy(profileId: nil))
+        XCTAssertFalse(owned.isOwnedBy(profileId: ""))
+        let legacy = try decodeJSON(UserCollection.self, #"{"id":"1","name":"Mine"}"#)
+        XCTAssertTrue(legacy.isOwnedBy(profileId: nil))
+
+        XCTAssertTrue(PrairieMediaType.isExtra("extra"))
+        XCTAssertFalse(PrairieMediaType.isExtra("movie"))
+    }
+
+    // MARK: - Profile avatars
+
+    private func avatars(_ categories: String) throws -> ProfileAvatarCatalog {
+        try decodeJSON(ProfileAvatarCatalog.self, #"{"categories":[\#(categories)]}"#)
+    }
+
+    func testAvatarCatalogAcceptsOnlyItsOwnPictures() throws {
+        let cow = #"{"id":"farm-cow","label":"Cow","url":"/profile-avatars/farm-cow.png","image_url":"/api/v2/profile-avatars/farm-cow.png?sig=1"}"#
+        let hen = #"{"id":"farm-hen-2","label":"Hen","url":"/profile-avatars/farm-hen-2.png","image_url":"https://evil.example/hen.png"}"#
+        let catalog = try avatars(#"{"id":"farm","label":"Farm","presets":[\#(cow),\#(hen)]}"#)
+        XCTAssertTrue(catalog.isValid)
+        let presets = try XCTUnwrap(catalog.categories.first?.presets)
+        XCTAssertEqual(presets[0].ref, "preset:farm-cow")
+        XCTAssertEqual(presets[0].pictureURL, "/api/v2/profile-avatars/farm-cow.png?sig=1")
+        XCTAssertEqual(presets[1].pictureURL, "/profile-avatars/farm-hen-2.png", "another origin is ignored")
+
+        XCTAssertNil(ProfileAvatarCatalog.imagePath(for: "farm-../x"))
+        XCTAssertNil(ProfileAvatarCatalog.imagePath(for: "space-cow"))
+
+        XCTAssertFalse(try avatars("").isValid)
+        XCTAssertFalse(try avatars(#"{"id":"farm","label":"Farm","presets":[]}"#).isValid)
+        XCTAssertFalse(try avatars(#"{"id":"farm","label":" ","presets":[\#(cow)]}"#).isValid)
+        XCTAssertFalse(try avatars(#"{"id":"farm","label":"Farm","presets":[\#(cow),\#(cow)]}"#).isValid)
+        XCTAssertFalse(try avatars(
+            #"{"id":"farm","label":"Farm","presets":[{"id":"farm-cow","label":"Cow","url":"https://evil.example/c.png"}]}"#
+        ).isValid)
+    }
+
+    // MARK: - Theme music and watch parties
+
+    func testThemeMusicModes() {
+        XCTAssertEqual(ThemeMusicMode.allCases.map(\.id), ["off", "once", "loop"])
+        XCTAssertEqual(ThemeMusicMode.allCases.map(\.enabled), [false, true, true])
+        XCTAssertEqual(ThemeMusicMode.allCases.map(\.loop), [false, false, true])
+        XCTAssertEqual(Set(ThemeMusicMode.allCases.map { AppLanguage.string($0.label) }).count, 3)
+    }
+
+    func testWatchPartyWireValuesRoundTrip() {
+        for value in ["host_only", "guest_play_pause", "later"] {
+            XCTAssertEqual(WatchPartyGuestControlPolicy(wireValue: value).wireValue, value)
+        }
+        for value in ["host", "guest", "later"] {
+            XCTAssertEqual(WatchPartyMemberRole(wireValue: value).wireValue, value)
+        }
+        for value in ["play", "pause", "seek", "later"] {
+            XCTAssertEqual(WatchPartyTransportAction(wireValue: value).wireValue, value)
+        }
+    }
+
+    func testWatchPartyBookmarkAndCountdown() {
+        var room = WatchPartyRoom(roomId: "r1")
+        XCTAssertNil(room.bookmark)
+        room.resumePositionSeconds = 90
+        XCTAssertEqual(room.bookmark, 90)
+        room.resumePositionSeconds = .infinity
+        XCTAssertNil(room.bookmark)
+        room.resumePositionSeconds = 90
+        room.selectionMode = .vote
+        XCTAssertNil(room.bookmark)
+        room.selectionMode = .hostPick
+        room.phase = .playing
+        XCTAssertNil(room.bookmark)
+
+        let start = Date(timeIntervalSince1970: 1_000)
+        let next = WatchPartyUpNext(transitionId: "t", startsAt: start, readyCount: 1, participantCount: 2)
+        XCTAssertEqual(next.secondsRemaining(serverNow: start.addingTimeInterval(-4.2)), 5)
+        XCTAssertEqual(next.secondsRemaining(serverNow: start.addingTimeInterval(3)), 0)
+    }
+
+    // MARK: - Direct connections
+
+    func testDirectConnectionOperationsSendAndCheckTheirStatus() async throws {
+        let stub = APIv2TestStub()
+        let name = "NetworkingPrairieGateFill.direct.\(UUID().uuidString)"
+        let suite = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { suite.removePersistentDomain(forName: name) }
+        let tokens = TokenStore(keychain: SharedKeychain(service: name, accessGroup: nil),
+                                defaults: SharedDefaults(suite: suite, standard: suite))
+        await tokens.switchActiveServer(serverId: "server")
+        await tokens.setServerUrl("https://direct.example")
+        _ = await tokens.saveTokens(accessToken: "access", refreshToken: "refresh")
+        await tokens.setProfileId("profile-one")
+        let api = APIv2Client(http: HTTPClient(session: stub.makeSession(), tokenStore: tokens), tokenStore: tokens,
+                              isUpdateRequired: { false })
+        let captured = await tokens.captureOrdinaryRequestAuth()
+        let auth = try XCTUnwrap(captured)
+
+        let document = #"{ "state": "available", "n": 1.0 }"#
+        stub.sequence([
+            .json(200, document),
+            .json(200, #"{"ticket":"tick","expires_at":"2026-01-02T03:04:05Z"}"#),
+            .json(204, ""),
+        ])
+        let capability = try await api.directConnectionsCapabilityDocument(auth: auth)
+        XCTAssertEqual(String(decoding: capability, as: UTF8.self), document)
+        let enrollment = try await api.enrollDirectConnectionDevice(nodeKey: "key", connectionPath: "/c", auth: auth)
+        XCTAssertEqual(enrollment.ticket, "tick")
+        try await api.withdrawDirectConnectionDevice(auth: auth)
+        XCTAssertEqual(stub.requests.map(\.path), [
+            APIv2Client.directConnectionsCapabilityPath,
+            APIv2Client.directConnectionsEnrollmentPath,
+            APIv2Client.directConnectionsEnrollmentPath,
+        ])
+
+        // A success the contract does not name is refused.
+        stub.reply(202, "{}")
+        do {
+            _ = try await api.directConnectionsCapabilityDocument(auth: auth)
+            XCTFail("expected a refusal")
+        } catch {}
+        do {
+            _ = try await api.enrollDirectConnectionDevice(nodeKey: "key", connectionPath: "/c", auth: auth)
+            XCTFail("expected a refusal")
+        } catch {}
+        do {
+            try await api.withdrawDirectConnectionDevice(auth: auth)
+            XCTFail("expected a refusal")
+        } catch {}
+    }
 }
