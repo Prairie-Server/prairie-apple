@@ -491,3 +491,102 @@ enum PrairieTheme {
         min(760, max(380, windowHeight * 0.66))
     }
 }
+
+/// The Live TV stores drive the player and guide UI; HomeWatchStateRealtime
+/// and ServerRegistry only need these two calls.
+@MainActor
+final class LiveTVFeatureStore {
+    static let shared = LiveTVFeatureStore()
+    func refresh() async {}
+}
+
+enum LiveTVStore {
+    static func retiringStream<Result: Sendable>(
+        of tokenStore: TokenStore, before change: @Sendable () async throws -> Result
+    ) async rethrows -> Result {
+        try await change()
+    }
+}
+
+// Copied from Screens/Detail/EpisodeGaps.swift and SeasonGaps.swift, whose
+// stores pull in the Requests screens. PrairieAPI and APIv2Client return
+// these values.
+
+/// What the server offers of upcoming and missing episodes and seasons.
+struct UnavailableEpisodesSupport: Equatable {
+    /// It lists a season's fileless episodes and answers season request states.
+    var episodes: Bool
+    /// It also lists a series' fileless seasons.
+    var seasons: Bool
+
+    static let unavailable = Self(episodes: false, seasons: false)
+    static let episodesOnly = Self(episodes: true, seasons: false)
+    static let all = Self(episodes: true, seasons: true)
+}
+
+/// A season's request state and the owner it was read for. Its offer is
+/// sent for that owner only.
+struct EpisodeGapSeasonRead {
+    let answer: EpisodeGapSeasonRequest
+    let receivedAt = ContinuousClock.now
+    let owner: CapturedOrdinaryRequestAuth
+    /// The season response has no request ID. Never attribute a recovered
+    /// follow to a title request that appeared after this read started.
+    var cachedRequestId: String? = nil
+}
+
+/// A season's request state as the server reads it: what its missing
+/// cards offer, and the createRequest body that requests exactly it.
+struct EpisodeGapSeasonRequest: Decodable, Equatable {
+    enum State: String, FallbackDecodable {
+        case requestable
+        case requested
+        case none
+
+        static var fallback: Self { .none }
+    }
+
+    let state: State
+    let seasonNumber: Int
+    /// Present only when `state` is requestable.
+    let request: CreateRequestInput?
+    /// Set when `state` is requested. Older servers leave them out.
+    var requestedByViewer: Bool? = nil
+    var following: Bool? = nil
+    var tmdbId: Int? = nil
+
+    /// The title to follow when someone else requested the season. An
+    /// answer that does not say who requested it reads as the viewer's own.
+    var followableTmdbId: Int? {
+        state == .requested && requestedByViewer == false ? tmdbId : nil
+    }
+}
+
+/// A season of the series that no library has a file for.
+struct UnavailableSeason: Decodable, Hashable, Identifiable {
+    enum State: String, FallbackDecodable {
+        /// At least one episode aired before today.
+        case missing
+        /// Every dated episode airs today or later.
+        case upcoming
+        case unknown
+
+        static var fallback: Self { .unknown }
+    }
+
+    let contentId: String
+    let seasonNumber: Int
+    var title: String? = nil
+    @ArtworkURL var posterUrl: String? = nil
+    var posterThumbhash: String? = nil
+    let state: State
+    /// `YYYY-MM-DD`, the first of its dated episodes.
+    var firstAirDate: String? = nil
+    var airedEpisodeCount = 0
+
+    var id: String { contentId }
+
+    private enum CodingKeys: String, CodingKey {
+        case contentId, seasonNumber, title, posterUrl, posterThumbhash, state, firstAirDate, airedEpisodeCount
+    }
+}

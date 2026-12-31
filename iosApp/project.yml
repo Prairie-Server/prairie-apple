@@ -532,6 +532,13 @@ targets:
       - path: iosApp/Screens/Browse/Filtering/BrowsePrefsStore.swift
       - path: iosApp/Downloads/DownloadFilePaths.swift
       - path: iosApp/Downloads/OfflineTrackPrefs.swift
+      # DirectConnections and the v3 models plan their transport with these.
+      - path: iosApp/Screens/Player/ProtocolV3/PlaybackMediaTransport.swift
+      - path: iosApp/Screens/Player/PlaybackGatewayURL.swift
+      # BrowsePrefsStore keeps a saved list's sort and filters.
+      - path: iosApp/Screens/Personal/SavedListArrangement.swift
+      - path: iosApp/Screens/Browse/Filtering/CatalogQueryBuilder.swift
+      - path: iosApp/Screens/Browse/Filtering/LibraryVideoScope.swift
       # The generated string catalog; Networking code uses its symbols (docs/i18n.md).
       - path: iosApp/Localizable.xcstrings
       - path: CI/NetworkingHost

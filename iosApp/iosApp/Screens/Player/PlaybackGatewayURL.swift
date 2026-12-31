@@ -1,4 +1,6 @@
+#if canImport(AetherEngine)
 import AetherEngine
+#endif
 import Foundation
 
 /// A media URL the Prairie Direct gateway serves for an open plan:
@@ -64,11 +66,16 @@ enum PlaybackGatewayURL {
     /// Keeps `tokens` out of the player engine's logs, which name the URL
     /// they load. Balanced by ``releaseTokens(_:)`` when the plan closes.
     static func hideTokens(_ tokens: [String]) {
+        // The networking test host has no player engine, so no log to guard.
+        #if canImport(AetherEngine)
         for token in tokens { EngineLog.registerSecret(token) }
+        #endif
     }
 
     static func releaseTokens(_ tokens: [String]) {
+        #if canImport(AetherEngine)
         for token in tokens { EngineLog.unregisterSecret(token) }
+        #endif
     }
 
     private static func isToken(_ segment: Substring) -> Bool {
