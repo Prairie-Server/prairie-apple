@@ -86,10 +86,10 @@ Nuke and NukeUI
   Source: https://github.com/kean/Nuke/tree/9e37a277bdb527bf3ae71156ded1423f495f5168
 
 Prairie Direct
-  Revision: 59da316819d69d5604f9aa3537d8e168a5d11d9d (release 0.1.0, built from
-  4245db2a9ac7b8da4e2631b9e569c9b18c9aee4d)
+  Revision: 1add60924c3d1b49750ab70d89d2fb4f91532fe1 (release 0.1.1, built from
+  88426c041a157192304c1f0b68d3be4e5d4eccbc)
   License: BSD 3-Clause
-  Source: https://github.com/Prairie-Server/prairie-direct/tree/59da316819d69d5604f9aa3537d8e168a5d11d9d
+  Source: https://github.com/Prairie-Server/prairie-direct/tree/1add60924c3d1b49750ab70d89d2fb4f91532fe1
   PrairieDirectC is a Go library. It links the Go runtime and the Go modules
   whose licenses are in PrairieDirect-Third-Party-Notices.txt.
 

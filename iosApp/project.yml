@@ -92,7 +92,7 @@ packages:
   # carries the app's only Go runtime: an app can link one Go library.
   PrairieDirect:
     url: https://github.com/Prairie-Server/prairie-direct
-    exactVersion: 0.1.0
+    exactVersion: 0.1.1
 
 targets:
   Prairie:

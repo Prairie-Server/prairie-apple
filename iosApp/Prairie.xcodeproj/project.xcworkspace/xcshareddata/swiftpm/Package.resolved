@@ -41,8 +41,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Prairie-Server/prairie-direct",
       "state" : {
-        "revision" : "59da316819d69d5604f9aa3537d8e168a5d11d9d",
-        "version" : "0.1.0"
+        "revision" : "1add60924c3d1b49750ab70d89d2fb4f91532fe1",
+        "version" : "0.1.1"
       }
     },
     {

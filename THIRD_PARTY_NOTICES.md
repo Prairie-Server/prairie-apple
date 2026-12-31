@@ -21,7 +21,7 @@ The authoritative dependency lock is
 | FFmpegBuild 4.1.4 | `1a76a7b839aaf3c1ae226e081c789767b8008084` | Nine separately embedded dynamic frameworks | See the component table below |
 | LibDovi 2.2.0 | `caff700968700467c089a3f38c8b4180620518b5` | Static `Dovi.xcframework` linked through AetherEngine | MIT packaging; embedded libdovi is MIT |
 | Nuke and NukeUI 13.2.3 | `9e37a277bdb527bf3ae71156ded1423f495f5168` | Swift package targets linked into each host app | MIT |
-| Prairie Direct 0.1.0 | `59da316819d69d5604f9aa3537d8e168a5d11d9d` | Swift package targets and the static `PrairieDirectC.xcframework` (a Go library) linked into each host app | BSD-3-Clause; the Go runtime and Go modules it links are listed in `PrairieDirect-Third-Party-Notices.txt` |
+| Prairie Direct 0.1.1 | `1add60924c3d1b49750ab70d89d2fb4f91532fe1` | Swift package targets and the static `PrairieDirectC.xcframework` (a Go library) linked into each host app | BSD-3-Clause; the Go runtime and Go modules it links are listed in `PrairieDirect-Third-Party-Notices.txt` |
 
 SwiftPM also resolves SMBClient 0.3.1 because AetherEngine publishes an
 optional `AetherEngineSMB` product. Prairie depends only on the `AetherEngine`
@@ -183,8 +183,8 @@ Nuke and NukeUI are distributed under the MIT license, Copyright (c)
 Prairie Direct is distributed under the BSD-3-Clause license, Copyright (c) 2026,
 Silo Media L.L.C. and contributors. Its Swift package carries
 `PrairieDirectC.xcframework`, a static Go library that SwiftPM fetches from the
-0.1.0 release by URL and checksum. The release was built from commit
-`4245db2a9ac7b8da4e2631b9e569c9b18c9aee4d`; the tagged commit adds only the
+0.1.1 release by URL and checksum. The release was built from commit
+`88426c041a157192304c1f0b68d3be4e5d4eccbc`; the tagged commit adds only the
 root `Package.swift`.
 
 The library links the Go runtime and Go modules, among them its engine
@@ -197,7 +197,7 @@ as the release ships them.
 - Exact source and rebuild script (`scripts/build-xcframework.sh`; `go.mod`
   and `go.sum` pin every module by version and checksum, and name Go 1.27.5 as
   the least toolchain):
-  <https://github.com/Prairie-Server/prairie-direct/tree/59da316819d69d5604f9aa3537d8e168a5d11d9d>
+  <https://github.com/Prairie-Server/prairie-direct/tree/1add60924c3d1b49750ab70d89d2fb4f91532fe1>
 - Bundled texts: `PrairieDirect-BSD-3-Clause.txt`,
   `PrairieDirect-Third-Party-Notices.txt`
 
