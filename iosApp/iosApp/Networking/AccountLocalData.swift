@@ -1,4 +1,6 @@
+#if canImport(AetherEngine)
 import AetherEngine
+#endif
 import Foundation
 import OSLog
 
@@ -135,7 +137,9 @@ enum AccountLocalData {
         PlayerSettings.purgeLocalData(localAccountId: localAccountId, serverId: serverId, includingLegacy: includingLegacy)
         ResponseSnapshotStore.removeAll(ofAccount: localAccountId, onServer: serverId, includingLegacy: includingLegacy)
         // Kept per file, not per account: headers and seek indexes of films played.
+        #if canImport(AetherEngine)
         AetherEngine.discardSourceIndexes()
+        #endif
         UnrenderableOnboardingTourSuppression.purge(
             localAccountId: localAccountId,
             serverId: serverId,
