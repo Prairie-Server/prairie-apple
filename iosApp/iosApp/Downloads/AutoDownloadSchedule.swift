@@ -132,7 +132,7 @@ final class AutoDownloadSchedule {
     }
 
     /// Reads the title and poster of monitored series this scope hasn't
-    /// loaded, a few at a time.
+    /// loaded, one request per `APIv2Client.itemCardBatchLimit` series.
     private func loadMissingSeriesInfo() async {
         // A scope change since the last refresh drops the old scope's data
         // before this one's is stored alongside it.
@@ -143,27 +143,55 @@ final class AutoDownloadSchedule {
             seriesInfo[$0] == nil
                 && (seriesInfoFailedAt[$0].map { now.timeIntervalSince($0) >= Self.refreshInterval } ?? true)
         }))
-        for start in stride(from: 0, to: missing.count, by: Self.seriesInfoConcurrency) {
-            let batch = missing[start..<min(start + Self.seriesInfoConcurrency, missing.count)]
+        let limit = APIv2Client.itemCardBatchLimit
+        for start in stride(from: 0, to: missing.count, by: limit) {
+            let batch = Array(missing[start..<min(start + limit, missing.count)])
+            var found: [String: SeriesInfo] = [:]
+            do {
+                guard let cards = try await PrairieAPI.shared.itemCards(contentIds: batch) else {
+                    await loadSeriesInfoOneByOne(Array(missing[start...]), key: key)
+                    return
+                }
+                for card in cards {
+                    found[card.contentId] = SeriesInfo(
+                        title: card.title,
+                        posterUrl: card.posterUrl,
+                        posterThumbhash: card.posterThumbhash
+                    )
+                }
+            } catch {
+                Self.logger.warning("auto-download series read failed: \(String(describing: error), privacy: .public)")
+            }
+            guard key == currentScopeKey else { return }
+            for seriesId in batch { store(found[seriesId], for: seriesId) }
+        }
+    }
+
+    /// The same read for a server without the batch route: one detail request
+    /// per series, a few at a time.
+    private func loadSeriesInfoOneByOne(_ seriesIds: [String], key: String) async {
+        for start in stride(from: 0, to: seriesIds.count, by: Self.seriesInfoConcurrency) {
+            guard key == currentScopeKey else { return }
+            let batch = seriesIds[start..<min(start + Self.seriesInfoConcurrency, seriesIds.count)]
             await withTaskGroup(of: (String, ItemDetail?).self) { group in
                 for seriesId in batch {
                     group.addTask { (seriesId, try? await PrairieAPI.shared.itemDetail(contentId: seriesId)) }
                 }
                 for await (seriesId, detail) in group {
                     guard key == currentScopeKey else { continue }
-                    guard let detail else {
-                        seriesInfoFailedAt[seriesId] = Date()
-                        continue
-                    }
-                    seriesInfoFailedAt[seriesId] = nil
-                    seriesInfo[seriesId] = SeriesInfo(
-                        title: detail.title,
-                        posterUrl: detail.posterUrl,
-                        posterThumbhash: detail.posterThumbhash
-                    )
+                    store(detail.map {
+                        SeriesInfo(title: $0.title, posterUrl: $0.posterUrl, posterThumbhash: $0.posterThumbhash)
+                    }, for: seriesId)
                 }
             }
         }
+    }
+
+    /// Keeps a series' info, or notes the failure so it isn't retried until
+    /// `refreshInterval` has passed.
+    private func store(_ info: SeriesInfo?, for seriesId: String) {
+        if let info { seriesInfo[seriesId] = info }
+        seriesInfoFailedAt[seriesId] = info == nil ? Date() : nil
     }
 
     // MARK: - Calendar parsing

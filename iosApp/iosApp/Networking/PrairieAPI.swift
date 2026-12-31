@@ -295,6 +295,24 @@ actor PrairieAPI {
         return letters
     }
 
+    /// Titles and posters for up to `APIv2Client.itemCardBatchLimit` distinct
+    /// items in one request, or nil from a server without the batch route.
+    func itemCards(contentIds: [String]) async throws -> [APIv2ItemCard]? {
+        let auth = try await detailReadAuth()
+        let batch: APIv2ItemCardBatch
+        do {
+            batch = try await apiV2Client.itemCards(ids: contentIds, artwork: await artworkQuery(.cards), auth: auth)
+        } catch let error as APIv2Error {
+            switch error {
+            case .serverUpdateRequired, .httpStatus(404), .httpStatus(405), .httpStatus(501): return nil
+            case .problem(let problem) where [404, 405, 501].contains(problem.status): return nil
+            default: throw error
+            }
+        }
+        try await requireCurrentOwner(auth)
+        return batch.items
+    }
+
     func itemDetail(
         contentId: String,
         libraryId: Int? = nil,
