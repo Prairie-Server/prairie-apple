@@ -61,7 +61,7 @@ struct AccountSignInView: View {
         .settingsPage(title: .settingsSignInTitle)
         .prairieNavigationTitleDisplayMode(.inline)
         .overlay {
-            if model.isLoading && !model.hasLoaded { ProgressView() }
+            if model.isLoading && !model.hasLoaded { RisingSunLoading() }
         }
         .task { await model.load() }
         .refreshable { await model.load() }

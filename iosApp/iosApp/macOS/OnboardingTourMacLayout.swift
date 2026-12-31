@@ -31,8 +31,7 @@ struct OnboardingTourMacLayout: View {
 
             Group {
                 if viewModel.isLoading || viewModel.steps.isEmpty {
-                    ProgressView()
-                        .controlSize(.small)
+                    RisingSunLoading()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     stepPane

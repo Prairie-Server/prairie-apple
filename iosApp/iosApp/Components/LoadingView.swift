@@ -16,15 +16,7 @@ struct LoadingView: View {
             VStack(spacing: 20) {
                 PrairieWordmarkView(width: 132)
 
-                ProgressView()
-                    .tint(.prairieOnSurface)
-                    .scaleEffect(1.2)
-
-                if let message {
-                    Text(message)
-                        .font(.prairieCaption)
-                        .foregroundColor(.prairieSecondaryText)
-                }
+                RisingSunLoading(message: message)
             }
         }
     }

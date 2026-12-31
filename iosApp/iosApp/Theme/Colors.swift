@@ -47,9 +47,6 @@ extension Color {
     /// Fill behind Settings row icons.
     static let prairieIconTile = Color(hex: "#222B38")
 
-    /// Deep blue field behind the mark on the app icon.
-    static let prairieIconField = Color(hex: "#010D9F")
-
     /// Storage-breakdown series color (Prairie sky).
     static let prairieBrandBlue = Color(hex: "#38BDF8")
 

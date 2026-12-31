@@ -206,13 +206,8 @@ struct TVHomeCustomizeOverlay: View {
 
             switch editor.phase {
             case .loading:
-                VStack(spacing: 16) {
-                    ProgressView()
-                    Text(.commonLoading)
-                        .font(.system(size: 24, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.65))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                RisingSunLoading()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             case .failed(let message):
                 VStack(spacing: 14) {

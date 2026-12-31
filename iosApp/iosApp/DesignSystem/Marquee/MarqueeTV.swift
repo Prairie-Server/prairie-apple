@@ -102,16 +102,12 @@ struct MarqueeTVSetupSteps: View {
     }
 }
 
-/// The Prairie app icon: the mark on the deep blue field.
+/// The Prairie app icon.
 private struct SetupAppIcon: View {
     var body: some View {
-        // The icon draws the mark at 84% of its height.
-        Image("PrairieMark")
-            .resizable()
-            .scaledToFit()
-            .frame(height: 77)
+        PrairieIconArt()
             .frame(width: 92, height: 92)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.prairieIconField))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
