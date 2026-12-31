@@ -117,7 +117,7 @@ struct AccountSignInView: View {
             if model.busyID == identity.id {
                 ProgressView()
             } else if model.canUnlink != false {
-                Button(.settingsSignInDisconnect, role: .destructive) { disconnecting = identity }
+                Button(.settingsSignInDisconnect, systemImage: "xmark.circle", role: .destructive) { disconnecting = identity }
                     .disabled(model.isBusy)
                     .accessibilityIdentifier("accountSignIn.disconnect.\(identity.id)")
             }
@@ -213,13 +213,14 @@ private struct ConnectProviderSheet: View {
             .prairieNavigationTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(.commonCancel, action: dismiss).disabled(model.isBusy)
+                    Button(.commonCancel, systemImage: "xmark", action: dismiss).disabled(model.isBusy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if model.isBusy {
                         ProgressView()
                     } else {
-                        Button(linksWithoutBrowser ? LocalizedStringResource.settingsSignInConnectButton : .settingsSignInContinue, action: connect)
+                        Button(linksWithoutBrowser ? LocalizedStringResource.settingsSignInConnectButton : .settingsSignInContinue, systemImage: linksWithoutBrowser ? "link" : "arrow.right", action: connect)
+                            .labelStyle(.titleAndIcon)
                             .disabled(!canSubmit)
                             .accessibilityIdentifier("accountSignIn.continue")
                     }

@@ -25,7 +25,7 @@ struct FixMatchSheet: View {
             .navigationTitle(Text(.curationFixMatchTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(.commonCancel) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(.commonCancel, systemImage: "xmark") { dismiss() } }
             }
             // Active search replaces the navigation bar, including its toolbar items.
             .safeAreaInset(edge: .bottom) {
@@ -33,7 +33,7 @@ struct FixMatchSheet: View {
                     Button {
                         if model.isCurrentlyMatched { confirm = true } else { apply() }
                     } label: {
-                        Text(.curationApplyMatchDefault).frame(maxWidth: .infinity)
+                        Label(.curationApplyMatchDefault, systemImage: "checkmark").frame(maxWidth: .infinity)
                     }
                     .prairiePrimaryButton(isLoading: model.isApplying)
                     .controlSize(.large)

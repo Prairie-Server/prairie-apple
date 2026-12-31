@@ -45,7 +45,7 @@ struct TVApprovalCard: View {
                     title: Text(signedIn ? LocalizedStringResource.signInTvSignedIn : .signInTvSigningIn),
                     detail: signedIn ? request.deviceName.map { Text(.tvPairApprovalChooseProfile($0)) } : nil
                 )
-                closeButton(.commonDone)
+                closeButton(.commonDone, systemImage: "checkmark")
             case .unconfirmed:
                 result(symbol: "questionmark.circle", tint: .orange,
                        title: Text(.tvPairApprovalUnconfirmed),
@@ -54,7 +54,7 @@ struct TVApprovalCard: View {
             case .declined:
                 result(symbol: "xmark.circle", tint: .secondary, title: Text(.tvPairApprovalDeclined),
                        detail: Text(.tvPairApprovalDeclinedDetail))
-                closeButton(.commonDone)
+                closeButton(.commonDone, systemImage: "checkmark")
             case .declinedElsewhere:
                 result(symbol: "xmark.circle", tint: .secondary, title: Text(.signInTvErrorDeclined), detail: nil)
                 closeButton(.companionClose)
@@ -127,7 +127,7 @@ struct TVApprovalCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(signInLine(request)).font(.prairieBody).fixedSize(horizontal: false, vertical: true)
                 if offersAnotherAccount {
-                    Button(.tvPairApprovalNotYou) { choosesAccount = true }
+                    Button(.tvPairApprovalNotYou, systemImage: "person.2") { choosesAccount = true }
                         .font(.prairieCaption)
                         .disabled(busy)
                 }
@@ -149,8 +149,12 @@ struct TVApprovalCard: View {
                 Task { await model.approve() }
             } label: {
                 HStack {
-                    if busy && !declining { ProgressView().tint(Color.prairieBackground) }
-                    Text(.signInTvApprove).font(.prairieHeadline)
+                    if busy && !declining {
+                        ProgressView().tint(Color.prairieBackground)
+                        Text(.signInTvApprove).font(.prairieHeadline)
+                    } else {
+                        Label(.signInTvApprove, systemImage: "checkmark").font(.prairieHeadline)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
@@ -162,8 +166,12 @@ struct TVApprovalCard: View {
                 Task { await model.decline() }
             } label: {
                 HStack {
-                    if declining { ProgressView() }
-                    Text(.signInTvNotNow)
+                    if declining {
+                        ProgressView()
+                        Text(.signInTvNotNow)
+                    } else {
+                        Label(.signInTvNotNow, systemImage: "xmark")
+                    }
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 6)
             }
@@ -229,7 +237,7 @@ struct TVApprovalCard: View {
             }
             if let onEnterAnotherCode {
                 Button(action: onEnterAnotherCode) {
-                    Text(.tvPairApprovalEnterAnotherCode).font(.prairieHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Label(.tvPairApprovalEnterAnotherCode, systemImage: "qrcode").font(.prairieHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .pairingPrimaryButton()
             }
@@ -248,9 +256,9 @@ struct TVApprovalCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func closeButton(_ title: LocalizedStringResource) -> some View {
+    private func closeButton(_ title: LocalizedStringResource, systemImage: String = "xmark") -> some View {
         Button(action: onClose) {
-            Text(title).font(.prairieHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
+            Label(title, systemImage: systemImage).font(.prairieHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
         }
         .buttonStyle(.bordered)
         .controlSize(.large)

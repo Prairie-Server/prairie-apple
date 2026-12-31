@@ -64,7 +64,7 @@ struct WatchPartyInviteView: View {
     }
 
     private var doneButton: some View {
-        Button { dismiss() } label: { Text(.commonDone) }
+        Button { dismiss() } label: { Label(.commonDone, systemImage: "checkmark") }
             .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
     }
 

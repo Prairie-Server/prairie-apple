@@ -101,7 +101,7 @@ struct TVGeneralSettingsPane: View {
             posterSizeRow
 
             if preferences.cardPresentationUsesFamilyOverride {
-                Button(.settingsCardsUseProfileDefault) {
+                Button(.settingsCardsUseProfileDefault, systemImage: "arrow.counterclockwise") {
                     preferences.resetCardPresentationToInherited()
                 }
                 .buttonStyle(TVSettingsPaneRowStyle())
@@ -321,7 +321,7 @@ struct TVGeneralSettingsPane: View {
     }
 
     private var familySettingsButton: some View {
-        Button(.settingsGeneralUseSyncedTvSettings) {
+        Button(.settingsGeneralUseSyncedTvSettings, systemImage: "arrow.triangle.2.circlepath") {
             preferences.useFamilySettings()
         }
         .buttonStyle(TVSettingsPaneRowStyle())

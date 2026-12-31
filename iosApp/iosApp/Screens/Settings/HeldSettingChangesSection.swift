@@ -10,10 +10,10 @@ struct HeldSettingChangesSection: View {
 
     var body: some View {
         Section {
-            Button(.settingsHeldChangeTryAgain) {
+            Button(.settingsHeldChangeTryAgain, systemImage: "arrow.clockwise") {
                 Task { await retry() }
             }
-            Button(.settingsHeldChangeDiscard, role: .destructive) {
+            Button(.settingsHeldChangeDiscard, systemImage: "arrow.uturn.backward", role: .destructive) {
                 Task { await discard() }
             }
         } header: {

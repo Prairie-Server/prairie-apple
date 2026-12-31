@@ -42,7 +42,7 @@ struct TVAccountsSettingsView: View {
                     serverSection(server)
                 }
 
-                row(.settingsAccountsAddServer, id: .addServer) {
+                row(.settingsAccountsAddServer, systemImage: "plus", id: .addServer) {
                     // Pushed, so Menu returns here (TVMainTabView `.serverSetup`).
                     router.navigate(to: .serverSetup)
                 }
@@ -122,6 +122,7 @@ struct TVAccountsSettingsView: View {
         ForEach(directory.accounts(onServer: server.id)) { account in
             row(
                 account.username.map { .verbatim($0) } ?? .settingsAccountsAccount,
+                systemImage: "person.crop.circle",
                 value: value(for: account),
                 id: .account(account.localAccountId)
             ) {
@@ -133,18 +134,19 @@ struct TVAccountsSettingsView: View {
             }
         }
 
-        row(.accountsAddAccountOnServer(server.displayName), id: .addAccount(server.id)) {
+        row(.accountsAddAccountOnServer(server.displayName), systemImage: "person.badge.plus", id: .addAccount(server.id)) {
             router.beginAddAccount(onServer: server.id)
         }
-        row(.settingsAccountsRemove, id: .removeServer(server.id), isDestructive: true) {
+        row(.settingsAccountsRemove, systemImage: "trash", id: .removeServer(server.id), isDestructive: true) {
             Task { await router.confirmRemoveServer(server.id) }
         }
     }
 
-    /// A pane row: its title, an optional value, and a chevron unless it
+    /// A pane row: its icon, title, an optional value, and a chevron unless it
     /// removes something.
     private func row(
         _ title: LocalizedStringResource,
+        systemImage: String,
         value: LocalizedStringResource? = nil,
         id: Row,
         isDestructive: Bool = false,
@@ -152,6 +154,9 @@ struct TVAccountsSettingsView: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 16) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 24))
+                    .frame(width: 36)
                 Text(title)
                     .font(.system(size: 26))
                     .lineLimit(1)

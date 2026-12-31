@@ -464,40 +464,28 @@ struct CompanionPairingCard: View {
 
     private func primaryButton(
         _ title: LocalizedStringResource,
-        systemImage: String? = nil,
+        systemImage: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Group {
-                if let systemImage {
-                    Label(title, systemImage: systemImage)
-                } else {
-                    Text(title)
-                }
-            }
-            .font(.prairieHeadline)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+            Label(title, systemImage: systemImage)
+                .font(.prairieHeadline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
         }
         .pairingPrimaryButton()
     }
 
     private func tertiaryButton(
         _ title: LocalizedStringResource,
-        systemImage: String? = nil,
+        systemImage: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Group {
-                if let systemImage {
-                    Label(title, systemImage: systemImage)
-                } else {
-                    Text(title)
-                }
-            }
-            .font(.prairieBody)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
+            Label(title, systemImage: systemImage)
+                .font(.prairieBody)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
         }
         .buttonStyle(.plain)
         .foregroundStyle(Color.prairieSecondaryText)

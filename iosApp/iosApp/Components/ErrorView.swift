@@ -70,7 +70,7 @@ struct ErrorView: View {
     private var actionCluster: some View {
         VStack(spacing: PrairieTheme.smallPadding) {
             if let primary = primaryAction {
-                Button(primary.title, action: primary.run)
+                Button(primary.title, systemImage: primary.systemImage, action: primary.run)
                     .prairiePrimaryButton()
                     #if os(tvOS)
                     .fixedSize()
@@ -87,7 +87,7 @@ struct ErrorView: View {
                     #endif
             }
             ForEach(Array(secondaryActions.enumerated()), id: \.offset) { _, action in
-                Button(action.title, action: action.run)
+                Button(action.title, systemImage: action.systemImage, action: action.run)
                     #if os(tvOS)
                     .buttonStyle(.prairieFlat)
                     #else
@@ -137,6 +137,7 @@ struct ErrorView: View {
 
     private struct Action {
         let title: LocalizedStringResource
+        let systemImage: String
         let run: () -> Void
     }
 
@@ -174,7 +175,7 @@ struct ErrorView: View {
     private var secondaryActions: [Action] {
         var actions: [Action] = []
         if let onManageServers {
-            actions.append(Action(title: .shellErrorViewManageServers, run: onManageServers))
+            actions.append(Action(title: .shellErrorViewManageServers, systemImage: "server.rack", run: onManageServers))
         }
         actions.append(contentsOf: plan.secondary.compactMap(action(for:)))
         return actions
@@ -183,11 +184,11 @@ struct ErrorView: View {
     private func action(for recovery: Recovery) -> Action? {
         switch recovery {
         case .signInAgain:
-            return Action(title: .settingsAccountsSignInAgain, run: resolvedOnSignOut)
+            return Action(title: .settingsAccountsSignInAgain, systemImage: "person.crop.circle", run: resolvedOnSignOut)
         case .goBack:
-            return resolvedOnGoBack.map { Action(title: .playerGoBack, run: $0) }
+            return resolvedOnGoBack.map { Action(title: .playerGoBack, systemImage: "chevron.backward", run: $0) }
         case .tryAgain:
-            return onRetry.map { Action(title: .shellErrorViewTryAgain, run: $0) }
+            return onRetry.map { Action(title: .shellErrorViewTryAgain, systemImage: "arrow.clockwise", run: $0) }
         }
     }
 }

@@ -271,7 +271,7 @@ struct AudiobookDetailContent<BelowOverview: View>: View {
         if !otherNarrations.isEmpty {
             Menu {
                 ForEach(otherNarrations) { narration in
-                    Button(narrationLabel(narration)) {
+                    Button(narrationLabel(narration), systemImage: "headphones") {
                         onNavigateToItem(narration.contentId)
                     }
                 }

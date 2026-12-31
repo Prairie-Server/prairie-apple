@@ -420,7 +420,7 @@ struct PlayerView: View {
         // key events from the touch gesture layer. Space toggles playback,
         // matching the macOS player.
         .background {
-            Button(.playerControlsPlayPause) { viewModel.togglePlayPause() }
+            Button(.playerControlsPlayPause, systemImage: "playpause.fill") { viewModel.togglePlayPause() }
                 .keyboardShortcut(.space, modifiers: [])
                 .opacity(0)
                 .accessibilityHidden(true)
@@ -1088,14 +1088,14 @@ struct PlayerView: View {
 
             HStack(spacing: 16) {
                 if viewModel.errorIsRetryable {
-                    Button(viewModel.retryButtonTitle) {
+                    Button(viewModel.retryButtonTitle, systemImage: "arrow.clockwise") {
                         viewModel.retry()
                     }
                     .prairiePrimaryButton()
                     .frame(minWidth: 140)
                 }
 
-                Button(.playerGoBack) { dismissPlayer() }
+                Button(.playerGoBack, systemImage: "chevron.backward") { dismissPlayer() }
                     .prairiePrimaryButton()
                     .frame(minWidth: 140)
             }

@@ -203,7 +203,7 @@ struct CollectionsView: View {
                 .font(.prairieCaption)
                 .foregroundColor(.prairieSecondaryText)
             Spacer()
-            Button(.commonRetry) {
+            Button(.commonRetry, systemImage: "arrow.clockwise") {
                 Task { await viewModel.retryGroupSupport() }
             }
             .foregroundColor(.prairiePrimary)
@@ -429,7 +429,7 @@ private struct GroupActionSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         if viewModel.editorNeedsReload {
-            Button(.collectionsReload) {
+            Button(.collectionsReload, systemImage: "arrow.clockwise") {
                 Task { await viewModel.loadEditor() }
             }
             .foregroundColor(.prairiePrimary)

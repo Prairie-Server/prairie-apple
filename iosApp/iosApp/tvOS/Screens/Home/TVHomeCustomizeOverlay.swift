@@ -1209,7 +1209,7 @@ struct TVAddRowModal: View {
                     .font(.system(size: 38, weight: .bold))
                     .foregroundStyle(.white)
                 Spacer()
-                Button(.commonDone, action: onClose)
+                Button(.commonDone, systemImage: "checkmark", action: onClose)
                     .buttonStyle(.borderedProminent)
             }
 
@@ -1240,6 +1240,7 @@ struct TVAddRowModal: View {
                             .padding(.horizontal, 26)
                             .padding(.vertical, 12)
                     }
+                    .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
                     .buttonStyle(.bordered)
                     .focused($focusedTab, equals: tab)
                 }
@@ -1424,7 +1425,7 @@ struct TVAddRowModal: View {
                 Text(verbatim: error)
                     .font(.system(size: 22))
                     .foregroundStyle(.white.opacity(0.75))
-                Button(.commonRetry) {
+                Button(.commonRetry, systemImage: "arrow.clockwise") {
                     Task { await editor.loadPickerCatalogIfNeeded(force: true) }
                 }
                 .buttonStyle(.borderedProminent)
@@ -1443,7 +1444,7 @@ struct TVAddRowModal: View {
                             .font(.system(size: 20))
                             .foregroundStyle(.white.opacity(0.75))
                         Spacer()
-                        Button(.commonRetry) {
+                        Button(.commonRetry, systemImage: "arrow.clockwise") {
                             Task { await editor.loadPickerCatalogIfNeeded(force: true) }
                         }
                         .buttonStyle(.bordered)

@@ -39,7 +39,7 @@ struct DiagnosticsPromptSheet: View {
                         )
                     }
 
-                    Button(.diagnosticsPromptDontSendButton, role: .cancel, action: model.declinePrompt)
+                    Button(.diagnosticsPromptDontSendButton, systemImage: "nosign", role: .cancel, action: model.declinePrompt)
                         .disabled(model.isWorking)
                 }
 

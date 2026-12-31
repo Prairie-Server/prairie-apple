@@ -545,6 +545,7 @@ struct TVTopMenuBar: View {
                 .padding(.vertical, PrairieTheme.Skyline.tabPaddingVertical)
                 .modifier(TVTopMenuCapsuleChrome(isSelected: isSelected, isFocused: isFocused))
         }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .buttonStyle(.prairieFlat)
         .focused($focusedItem, equals: .root(root))
         .disabled(isInertBehindMenu(.root(root)))

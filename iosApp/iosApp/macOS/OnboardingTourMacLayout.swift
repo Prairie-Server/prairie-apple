@@ -113,7 +113,7 @@ struct OnboardingTourMacLayout: View {
                let label = step.actionLabel,
                let route = step.route,
                OnboardingTourView.supportedRoutes.contains(route) {
-                Button(label) { openRoute(route) }
+                Button(label, systemImage: "arrow.right") { openRoute(route) }
                     .buttonStyle(MacTourButtonStyle(role: .secondary))
                     .disabled(viewModel.isSaving)
                     .padding(.top, 24)
@@ -126,7 +126,7 @@ struct OnboardingTourMacLayout: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Color.requestRose)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(.firstRunTourContinueWithoutSaving) {
+                    Button(.firstRunTourContinueWithoutSaving, systemImage: "arrow.right") {
                         Task { await viewModel.continueWithoutSaving() }
                     }
                     .buttonStyle(MacTourButtonStyle(role: .secondary))
@@ -179,7 +179,7 @@ struct OnboardingTourMacLayout: View {
 
     private func footer(finishes: Bool) -> some View {
         HStack(spacing: 10) {
-            Button(.firstRunTourSkip) { Task { await viewModel.skip() } }
+            Button(.firstRunTourSkip, systemImage: "forward.end") { Task { await viewModel.skip() } }
                 .buttonStyle(MacTourButtonStyle(role: .quiet))
                 .keyboardShortcut(.cancelAction)
                 .disabled(viewModel.isSaving)
@@ -187,7 +187,7 @@ struct OnboardingTourMacLayout: View {
             Spacer()
 
             if viewModel.currentIndex > 0 {
-                Button(.commonBack) { viewModel.back() }
+                Button(.commonBack, systemImage: "chevron.backward") { viewModel.back() }
                     .buttonStyle(MacTourButtonStyle(role: .secondary))
                     .keyboardShortcut("[", modifiers: .command)
                     .disabled(viewModel.isSaving)
@@ -202,7 +202,7 @@ struct OnboardingTourMacLayout: View {
                     }
                 }
             } label: {
-                Text(primaryLabel(finishes: finishes))
+                Label(primaryLabel(finishes: finishes), systemImage: finishes ? "checkmark" : "arrow.right")
                     .frame(minWidth: 64)
             }
             .buttonStyle(MacTourButtonStyle(role: .primary, isBusy: viewModel.isSaving))

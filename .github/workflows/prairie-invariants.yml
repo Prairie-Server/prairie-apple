@@ -26,3 +26,14 @@ jobs:
           persist-credentials: false
       - name: Check Prairie invariants
         run: scripts/check-prairie-invariants.sh
+
+      # Build-free. Neither check has a baseline or allow list: fix the screen.
+      - name: Check buttons have icons
+        run: |
+          python3 scripts/test-check-button-icons.py
+          python3 scripts/check-button-icons.py
+
+      - name: Check status labels are readable
+        run: |
+          python3 scripts/test-check-status-labels.py
+          python3 scripts/check-status-labels.py

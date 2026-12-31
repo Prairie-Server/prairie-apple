@@ -66,7 +66,7 @@ struct PlayerSettingsSheet: View {
                             dismiss()
                         }
                     } label: {
-                        Text(.commonDone)
+                        Label(.commonDone, systemImage: "checkmark")
                     }
                 }
             }

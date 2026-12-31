@@ -215,7 +215,7 @@ struct TVSubtitleSettingsPane: View {
                 TVSettingsOptions.position
             }
 
-            Button(.settingsSubtitlesResetAppearance, role: .destructive) {
+            Button(.settingsSubtitlesResetAppearance, systemImage: "arrow.counterclockwise", role: .destructive) {
                 guard appearanceEditable else { return }
                 showResetConfirmation = true
             }
@@ -250,7 +250,7 @@ struct TVSubtitleSettingsPane: View {
                 focus: .subtitleBrightnessDolbyVision
             )
 
-            Button(.settingsSubtitlesResetBrightness, role: .destructive) {
+            Button(.settingsSubtitlesResetBrightness, systemImage: "arrow.counterclockwise", role: .destructive) {
                 guard appearanceEditable else { return }
                 Task { await viewModel.setSubtitleBrightness(.default) }
             }

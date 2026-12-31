@@ -610,7 +610,7 @@ struct EditMetadataSheet: View {
             Form {
                 if let error = model.errorMessage, model.original == nil {
                     Text(error).foregroundStyle(Color.prairieErrorInk)
-                    Button(.commonRetry) { Task { await model.loadIfNeeded() } }
+                    Button(.commonRetry, systemImage: "arrow.clockwise") { Task { await model.loadIfNeeded() } }
                 }
                 if model.isLoading {
                     ProgressView()
@@ -635,7 +635,7 @@ struct EditMetadataSheet: View {
                     } footer: { Text(.curationLockFooter) }
                     if AICapabilities.shared.metadataEnabled { translation }
                     Section {
-                        Button(.curationResetToProviderButton, role: .destructive) { reset = true }
+                        Button(.curationResetToProviderButton, systemImage: "arrow.counterclockwise", role: .destructive) { reset = true }
                             .disabled(access.capabilities?.itemMetadataReset == false)
                         if access.capabilities?.itemMetadataReset == false { Text(.curationResetUnsupported) }
                     }
@@ -776,7 +776,7 @@ struct EditMetadataSheet: View {
         )
         return LabeledContent {
             if value.wrappedValue.isEmpty {
-                Button(.curationAddedValue) {
+                Button(.curationAddedValue, systemImage: "plus") {
                     value.wrappedValue = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
                 }
                     .buttonStyle(.borderless)
@@ -822,7 +822,7 @@ struct EditMetadataSheet: View {
                     HStack {
                         TextField(text: pending) { Text(.curationAddTagPlaceholder) }
                             .onSubmit { model.commitTag(name, to: key) }
-                        Button(.curationAddedValue) { model.commitTag(name, to: key) }
+                        Button(.curationAddedValue, systemImage: "plus") { model.commitTag(name, to: key) }
                             .buttonStyle(.borderless)
                             .disabled(pending.wrappedValue.trimmed.isEmpty)
                     }
@@ -856,7 +856,7 @@ struct EditMetadataSheet: View {
         Section {
             let all = model.supportedLocks.allSatisfy(model.isLocked)
             Button { model.setAllLocks(!all) } label: {
-                Text(all ? LocalizedStringResource.curationUnlockAllAction : .curationLockAllAction)
+                Label(all ? LocalizedStringResource.curationUnlockAllAction : .curationLockAllAction, systemImage: all ? "lock.open" : "lock")
             }
             ForEach(model.supportedLocks) { lock in
                 Toggle(isOn: Binding(get: { model.isLocked(lock) }, set: { value in
@@ -877,7 +877,7 @@ struct EditMetadataSheet: View {
             if let job = jobs.translations[model.target.contentId] {
                 ProgressView { Text(job.progressMessage ?? AppLanguage.string(.curationTranslating(model.target.displayTitle))) }
             } else {
-                Button(.curationTranslateStartButton) {
+                Button(.curationTranslateStartButton, systemImage: "captions.bubble") {
                     Task { if await model.startTranslation() { dismiss() } }
                 }.disabled(model.hasUnsavedChanges)
             }

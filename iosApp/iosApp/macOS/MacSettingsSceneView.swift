@@ -214,7 +214,7 @@ struct MacSettingsSceneView: View {
 
                     Spacer(minLength: 0)
 
-                    Button(.menuSwitchProfile) {
+                    Button(.menuSwitchProfile, systemImage: "person.2") {
                         router.switchProfile()
                         bringMainWindowForward()
                     }
@@ -258,7 +258,7 @@ struct MacSettingsSceneView: View {
             }
 
             Section {
-                Button(.settingsSignOut, role: .destructive) {
+                Button(.settingsSignOut, systemImage: "rectangle.portrait.and.arrow.forward", role: .destructive) {
                     router.signOutAndReset(originScene: scene)
                 }
             }

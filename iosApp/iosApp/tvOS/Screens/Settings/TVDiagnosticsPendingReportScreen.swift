@@ -59,6 +59,7 @@ struct TVDiagnosticsPendingReportScreen: View {
                     title: .diagnosticsReportDeleteConfirmTitle,
                     message: .diagnosticsReportDeleteConfirmMessage,
                     confirmTitle: .diagnosticsEraseConfirm,
+                    confirmSymbol: "trash",
                     cancel: cancelDelete,
                     confirm: deleteReport
                 )

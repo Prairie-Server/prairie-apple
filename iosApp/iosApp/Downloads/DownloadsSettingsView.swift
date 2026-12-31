@@ -143,7 +143,7 @@ struct DownloadsSettingsView: View {
                     Button(role: .destructive) {
                         showDeleteAllConfirm = true
                     } label: {
-                        Text(.downloadsSettingsRemoveAll)
+                        Label(.downloadsSettingsRemoveAll, systemImage: "trash")
                     }
                 }
             } header: {
@@ -169,7 +169,7 @@ struct DownloadsSettingsView: View {
                             Button(role: .destructive) {
                                 pendingOtherRemoval = group
                             } label: {
-                                Text(.downloadsSettingsRemove)
+                                Label(.downloadsSettingsRemove, systemImage: "trash")
                             }
                             .buttonStyle(.borderless)
                         }
@@ -187,7 +187,7 @@ struct DownloadsSettingsView: View {
                     Button(role: .destructive) {
                         manager.discardHeldProgress()
                     } label: {
-                        Text(.downloadsSettingsDiscardHeld)
+                        Label(.downloadsSettingsDiscardHeld, systemImage: "arrow.uturn.backward")
                     }
                 } header: {
                     Text(.downloadsSettingsOfflineProgress)

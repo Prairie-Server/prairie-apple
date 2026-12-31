@@ -579,7 +579,7 @@ struct TVSeriesDetailView: View {
             if let hierarchyError, !episodeWindow.episodes.isEmpty {
                 HStack {
                     Text(hierarchyError)
-                    Button(.commonRetry, action: retryHierarchy)
+                    Button(.commonRetry, systemImage: "arrow.clockwise", action: retryHierarchy)
                 }
                 .font(.system(size: 18))
             }
@@ -729,7 +729,7 @@ struct TVSeriesDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text(hierarchyError)
                     .font(.system(size: 22))
-                Button(.commonRetry, action: retryHierarchy)
+                Button(.commonRetry, systemImage: "arrow.clockwise", action: retryHierarchy)
             }
             .frame(maxWidth: .infinity, minHeight: episodeRailReservedHeight, alignment: .topLeading)
             .focusSection()

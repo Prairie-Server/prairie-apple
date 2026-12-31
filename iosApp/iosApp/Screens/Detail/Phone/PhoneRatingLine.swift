@@ -427,11 +427,16 @@ private struct PhoneRatingRow: View {
 
     private var clearButton: some View {
         Button { controller.clear() } label: {
-            Text(.detailRatingClear)
+            HStack(spacing: 2) {
+                Image(systemName: "xmark")
+                    .imageScale(.small)
+                    .accessibilityHidden(true)
+                Text(.detailRatingClear)
+            }
                 .prairieScaledFont(size: 13, weight: .medium, relativeTo: .footnote)
                 .foregroundStyle(RatingPalette.clearText)
                 .lineLimit(1)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 4)
                 .frame(minWidth: PhoneRatingRowFit.clearWidth, minHeight: PhoneRatingRowFit.controlHeight)
                 .background(Capsule().fill(RatingPalette.clearFill))
                 .frame(minHeight: PhoneRatingRowFit.lineHeight)

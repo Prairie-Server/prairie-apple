@@ -50,7 +50,7 @@ struct InterfaceCustomizationView: View {
                         .settingsInterfaceDeviceOverride,
                         systemImage: "iphone.and.arrow.forward"
                     )
-                    Button(DeviceFamily.current.useSyncedSettings) {
+                    Button(DeviceFamily.current.useSyncedSettings, systemImage: "arrow.triangle.2.circlepath") {
                         preferences.useFamilySettings()
                     }
                     .disabled(preferences.isSaving || !preferences.allowsEditing)
@@ -68,7 +68,7 @@ struct InterfaceCustomizationView: View {
                 .settingsPickerStyle()
 
                 if preferences.cardPresentationUsesFamilyOverride {
-                    Button(.settingsCardsUseProfileDefault) {
+                    Button(.settingsCardsUseProfileDefault, systemImage: "arrow.counterclockwise") {
                         preferences.resetCardPresentationToInherited()
                     }
                     .disabled(preferences.isSaving)

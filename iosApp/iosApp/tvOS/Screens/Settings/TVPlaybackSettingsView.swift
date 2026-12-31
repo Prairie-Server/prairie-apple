@@ -409,7 +409,7 @@ struct TVPlaybackSettingsPane: View {
             Task { await viewModel.acknowledgeRejectedPlaybackChange() }
         } label: {
             HStack(spacing: 16) {
-                Text(.settingsPlaybackRejectedOk)
+                Label(.settingsPlaybackRejectedOk, systemImage: "checkmark")
                     .font(.system(size: 26))
                 Spacer(minLength: 0)
             }

@@ -33,14 +33,14 @@ struct TVBufferingQualityPill: View {
         PlayerBufferingPillCard(pill: pill, title: title) {
             HStack(spacing: PrairieTheme.smallPadding) {
                 Button(action: onPrimary) {
-                    Text(pill.kind.primaryAction)
+                    Label(pill.kind.primaryAction, systemImage: pill.kind.primarySymbol)
                 }
                 .buttonStyle(buttonStyle(.primary))
                 .focused(focus, equals: .primary)
 
                 if let secondary = pill.kind.secondaryAction {
                     Button(action: onSecondary) {
-                        Text(secondary)
+                        Label(secondary, systemImage: BufferingQualityController.PillKind.keepSymbol)
                     }
                     .buttonStyle(buttonStyle(.secondary))
                     .focused(focus, equals: .secondary)

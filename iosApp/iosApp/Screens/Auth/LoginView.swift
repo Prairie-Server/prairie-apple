@@ -319,7 +319,7 @@ struct LoginView: View {
     /// pick another provider account instead of reusing the one the system
     /// browser is signed in with.
     private var differentAccountButton: some View {
-        Button(.signInDifferentAccount) {
+        Button(.signInDifferentAccount, systemImage: "person.crop.circle") {
             if viewModel.browserProviders.count == 1, let provider = viewModel.browserProviders.first {
                 signIn(with: provider, choosingAccount: true)
             } else {
@@ -337,7 +337,7 @@ struct LoginView: View {
         HStack(spacing: 10) {
             MarqueeErrorText(AppLanguage.string(.signInErrorOptionsUnavailable))
             Spacer(minLength: 8)
-            Button(.commonRetry) {
+            Button(.commonRetry, systemImage: "arrow.clockwise") {
                 Task { await viewModel.loadSignInOptions() }
             }
             .buttonStyle(.marqueePressable)
@@ -384,7 +384,7 @@ struct LoginView: View {
             }
 
             if viewModel.offersPasswordReset {
-                Button(.signInForgotLink) {
+                Button(.signInForgotLink, systemImage: "key") {
                     focusedField = nil
                     showsForgotPassword = true
                 }
@@ -399,7 +399,7 @@ struct LoginView: View {
             }
 
             Button(action: signIn) {
-                Text(viewModel.isLoading ? LocalizedStringResource.tvSignInFormSubmitting : .tvSignInFormSubmit)
+                Label(viewModel.isLoading ? LocalizedStringResource.tvSignInFormSubmitting : .tvSignInFormSubmit, systemImage: "arrow.right.circle")
             }
             .buttonStyle(.marquee(.primary, isLoading: viewModel.isLoading))
             .keyboardShortcut(.defaultAction)
