@@ -610,6 +610,7 @@ targets:
           - CredentialIdentityTests.swift
           - MediaRequestAuthorizationTests.swift
           - MetadataSingleFlightTests.swift
+          - ItemCardBatchTests.swift
           - PersonalListsAPITests.swift
           - ServerIdentityMatchingTests.swift
           - SettingValueWritesTests.swift
