@@ -67,6 +67,11 @@ final class AuthService: @unchecked Sendable {
 
     func getProfiles() async throws -> [UserProfile] { [] }
 
+    /// `DirectConnections.Environment.live` learns a missing server or account
+    /// ID through these. The host's tests inject their own environment.
+    func refreshVerifiedServerId(for server: ServerEntry) async {}
+    func currentAccount() async throws -> APIv2Account { throw CancellationError() }
+
     func resolveActiveProfileForSession(
         holding transitionLease: HTTPIdentityTransitionLease
     ) async -> Bool { false }
@@ -208,6 +213,10 @@ final class ConnectionMonitor {
     func noteServerUnreachable() {
         serverStatus = .unreachable
     }
+
+    /// The real monitor asks the server's health route before it decides; the
+    /// host never probes, so a failed request changes nothing.
+    func noteRequestFailed() async {}
 
     /// Same route as the real monitor; HTTPClient treats it as unauthenticated.
     nonisolated static let healthPath = "/api/v1/health"
@@ -362,7 +371,16 @@ enum ApplePlaybackV3Capabilities {
 @MainActor
 final class BandwidthProbeScheduler {
     static let shared = BandwidthProbeScheduler()
+    let network = BandwidthProbeNetwork.offline
     func localRouteChanged() {}
+}
+
+/// Direct connections file what they learn under this key; the real type also
+/// describes the interface and its metering.
+struct BandwidthProbeNetwork: Equatable, Sendable {
+    let key: String
+
+    static let offline = BandwidthProbeNetwork(key: "none")
 }
 
 /// `APIv2CatalogQuery.sectionItems` reads a section page's target; the real
