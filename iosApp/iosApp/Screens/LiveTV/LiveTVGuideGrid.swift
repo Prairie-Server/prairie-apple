@@ -120,17 +120,17 @@ struct LiveTVGuideGrid: View {
                         HStack(spacing: 0) {
                             if !aligned {
                                 Button { store.showNow() } label: {
-                                    Text(.tvGuideNow).font(.subheadline.bold())
+                                    Label(.tvGuideNow, systemImage: "clock").font(.subheadline.bold())
                                         .lineLimit(1).minimumScaleFactor(0.5)
                                         .frame(width: metrics.channelColumnWidth - 44, height: 44)
                                         .contentShape(Rectangle())
                                 }
                             }
                             Menu {
-                                Button(.tvGuideNow) { store.showNow() }
-                                Button(.tvGuideEarlier) { store.shiftWindow(by: -LiveTVGuideLoader.shift) }
+                                Button(.tvGuideNow, systemImage: "clock") { store.showNow() }
+                                Button(.tvGuideEarlier, systemImage: "chevron.backward") { store.shiftWindow(by: -LiveTVGuideLoader.shift) }
                                     .disabled(!store.canShiftEarlier)
-                                Button(.tvGuideLater) { store.shiftWindow(by: LiveTVGuideLoader.shift) }
+                                Button(.tvGuideLater, systemImage: "chevron.forward") { store.shiftWindow(by: LiveTVGuideLoader.shift) }
                                     .disabled(!store.canShiftLater)
                             } label: {
                                 HStack(spacing: 4) {
@@ -540,12 +540,13 @@ private struct LiveTVGridRow: View {
             .frame(width: max(0, width - 2), height: rowHeight - 6, alignment: .leading)
             .padding(.horizontal, 1)
             .padding(.vertical, 3)
+            .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
         .frame(width: width, height: rowHeight)
         .contextMenu {
             if let onDetails {
-                Button(.tvMenuDetails) { onDetails(row.channel, block) }
+                Button(.tvMenuDetails, systemImage: "info.circle") { onDetails(row.channel, block) }
             }
         }
         .accessibilityLabel(Text(verbatim: format.accessibilityLabel(for: block, channel: row.channel, isOnNow: isNow, namesKind: true)))

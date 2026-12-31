@@ -143,6 +143,7 @@ struct OfflineSeriesBrowseView: View {
                                     )
                             )
                     }
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .buttonStyle(.plain)
                 }
             }

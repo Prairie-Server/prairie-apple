@@ -113,11 +113,11 @@ struct RestoredServerRecoveryView: View {
                     .buttonStyle(.marquee(.primary, fullWidth: false, isLoading: isChecking))
                     .focused($focusedAction, equals: .retry)
 
-                    Button(.setupRecoveryManageServers, action: manageServers)
+                    Button(.setupRecoveryManageServers, systemImage: "server.rack", action: manageServers)
                         .buttonStyle(.marquee(.glass, fullWidth: false))
                         .focused($focusedAction, equals: .manageServers)
 
-                    Button(.setupRecoveryForget, action: requestForget)
+                    Button(.setupRecoveryForget, systemImage: "trash", action: requestForget)
                         .buttonStyle(.marquee(.plain, fullWidth: false))
                         .focused($focusedAction, equals: .forget)
                 }
@@ -135,6 +135,7 @@ struct RestoredServerRecoveryView: View {
                 title: .setupRecoveryForgetTitle,
                 message: .verbatim(forgetMessage),
                 confirmTitle: .setupRecoveryForgetConfirm,
+                confirmSymbol: "trash",
                 cancel: { showForgetConfirmation = false },
                 confirm: confirmForget
             )
@@ -208,14 +209,14 @@ struct RestoredServerRecoveryView: View {
 
         VStack(spacing: 10) {
             Button(action: retry) {
-                Text(isChecking ? LocalizedStringResource.notReadyChecking : .commonTryAgain)
+                Label(isChecking ? LocalizedStringResource.notReadyChecking : .commonTryAgain, systemImage: "arrow.clockwise")
             }
             .buttonStyle(.marquee(.primary, isLoading: isChecking))
 
-            Button(.setupRecoveryManageServers, action: manageServers)
+            Button(.setupRecoveryManageServers, systemImage: "server.rack", action: manageServers)
                 .buttonStyle(.marqueeGlass)
 
-            Button(.setupRecoveryForget, role: .destructive, action: requestForget)
+            Button(.setupRecoveryForget, systemImage: "trash", role: .destructive, action: requestForget)
                 .buttonStyle(.marqueePlain)
         }
         .disabled(isChecking || coordinator.isForgetting)

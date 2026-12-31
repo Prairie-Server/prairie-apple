@@ -39,6 +39,15 @@ struct AccountRemovalRequest: Identifiable, Equatable {
     let cancelTitle: String
     var originScene: AccountAlertScene = .main
 
+    /// The confirm button's SF Symbol.
+    var confirmSymbol: String {
+        switch action {
+        case .signOut: "rectangle.portrait.and.arrow.forward"
+        case .removeServer: "trash"
+        case .replace: "arrow.left.arrow.right"
+        }
+    }
+
     var id: String {
         switch action {
         case .signOut(let id): "sign-out|\(serverId)|\(id)"

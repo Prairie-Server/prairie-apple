@@ -162,7 +162,7 @@ struct EpisodeThumbCard: View {
         .accessibilityLabel(accessibilityDescription)
         .accessibilityActions {
             if allowsDirectPlayback, PrairieMediaType.isDirectlyPlayable(item.type) {
-                Button(action: playItem) { Text(playActionName) }
+                Button(action: playItem) { Label(playActionName, systemImage: "play.fill") }
             }
         }
         .overlay(alignment: .top) {

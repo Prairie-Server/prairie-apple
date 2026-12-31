@@ -203,7 +203,7 @@ struct RequestDetailView: View {
                 Button(role: .destructive) {
                     Task { await viewModel.cancel() }
                 } label: {
-                    Text(.requestsActionCancel)
+                    Label(.requestsActionCancel, systemImage: "xmark")
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(.requestRose)
                         .frame(maxWidth: .infinity, minHeight: 44)

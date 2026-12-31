@@ -17,16 +17,16 @@ struct RequestsAccessGate<Content: View>: View {
                 .onAppear { mountedOwner = store.generation }
                 .overlay {
                     if store.checkFailed {
-                        Button(.commonRetry) { Task { await store.ensureAccess() } }
+                        Button(.commonRetry, systemImage: "arrow.clockwise") { Task { await store.ensureAccess() } }
                     }
                 }
         } else {
             VStack {
                 if store.needsCheck && !store.checkFailed && !slow { ProgressView() }
                 if store.checkFailed || store.access == .failed || (store.needsCheck && slow) {
-                    Button(.commonRetry) { Task { await store.ensureAccess(force: true) } }
+                    Button(.commonRetry, systemImage: "arrow.clockwise") { Task { await store.ensureAccess(force: true) } }
                 }
-                Button(.commonBack) {
+                Button(.commonBack, systemImage: "chevron.backward") {
                     if let onBack { onBack() } else { dismiss() }
                 }
             }

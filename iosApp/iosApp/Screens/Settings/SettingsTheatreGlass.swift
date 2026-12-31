@@ -614,7 +614,7 @@ struct TheatreGlassPercentStepperRow: View {
                             if percent == value {
                                 Label(LocaleFormat.percent(percent), systemImage: "checkmark")
                             } else {
-                                Text(verbatim: LocaleFormat.percent(percent))
+                                Text(LocaleFormat.percent(percent))
                             }
                         }
                     }

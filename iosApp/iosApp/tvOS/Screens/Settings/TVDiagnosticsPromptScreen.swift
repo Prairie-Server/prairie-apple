@@ -44,6 +44,7 @@ struct TVDiagnosticsPromptScreen: View {
                 title: .diagnosticsAlwaysSendConfirmTitle,
                 message: .diagnosticsAlwaysSendPromptMessageMany,
                 confirmTitle: .diagnosticsAlwaysSendConfirm,
+                confirmSymbol: "paperplane.fill",
                 cancel: { showAlwaysConfirmation = false },
                 confirm: confirmAlwaysSend
             )
@@ -68,28 +69,28 @@ struct TVDiagnosticsPromptScreen: View {
 
     private var actionButtons: some View {
         HStack(spacing: 18) {
-            Button(.diagnosticsPromptDontSendButton) {
+            Button(.diagnosticsPromptDontSendButton, systemImage: "nosign") {
                 guard !model.isWorking else { return }
                 model.declinePrompt()
             }
                 .buttonStyle(TVSettingsPaneRowStyle())
                 .focused($focusedAction, equals: .dontSend)
 
-            Button(isReviewing ? LocalizedStringResource.commonBack : .diagnosticsPromptViewReport) {
+            Button(isReviewing ? LocalizedStringResource.commonBack : .diagnosticsPromptViewReport, systemImage: isReviewing ? "chevron.backward" : "doc.text") {
                 isReviewing.toggle()
                 focusedAction = .dontSend
             }
             .buttonStyle(TVSettingsPaneRowStyle())
             .focused($focusedAction, equals: .review)
 
-            Button(.diagnosticsConsentConfirm) {
+            Button(.diagnosticsConsentConfirm, systemImage: "paperplane") {
                 Task { await model.sendPrompt(always: false) }
             }
             .buttonStyle(TVSettingsPaneRowStyle())
             .focused($focusedAction, equals: .send)
 
             if model.allowsAlwaysSend {
-                Button(.diagnosticsAlwaysSendConfirm) {
+                Button(.diagnosticsAlwaysSendConfirm, systemImage: "paperplane") {
                     guard !model.isWorking else { return }
                     showAlwaysConfirmation = true
                 }

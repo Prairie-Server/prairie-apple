@@ -137,7 +137,7 @@ struct LiveTVMessageCard: View {
             }
             if let upNext { Text(verbatim: upNext).font(.subheadline).lineLimit(1) }
             if message.canRetry, let retry {
-                Button(.commonTryAgain, action: retry)
+                Button(.commonTryAgain, systemImage: "arrow.clockwise", action: retry)
                     .prairiePrimaryButton()
                     .fixedSize()
                     .padding(.top, 6)
@@ -794,7 +794,7 @@ struct LiveTVStreamView: View {
             HStack(spacing: 10) {
                 if stream.canSeek, stream.behindLive {
                     Button { stream.goLive(); revealControls() } label: {
-                        Text(.tvPlayerGoLive)
+                        Label(.tvPlayerGoLive, systemImage: "forward.end.fill")
                             .foregroundStyle(.black)
                             .padding(.horizontal, 10).padding(.vertical, 4)
                             .background(.white, in: Capsule())
@@ -1133,7 +1133,7 @@ struct LiveTVStreamView: View {
                     LiveTVLag(stream: stream)
                     #else
                     if stream.canSeek, stream.behindLive {
-                        Button(.tvPlayerGoLive) { stream.goLive(); revealControls() }
+                        Button(.tvPlayerGoLive, systemImage: "forward.end.fill") { stream.goLive(); revealControls() }
                             .font(.subheadline.bold()).buttonStyle(.bordered).buttonBorderShape(.capsule)
                     } else if stream.phase == .playing {
                         HStack(spacing: 5) {
@@ -1183,7 +1183,7 @@ struct LiveTVStreamView: View {
         let entry = retries ? "retry" : stream.phase == .failed ? "channels" : entryControl
         return HStack(spacing: 18) {
             if retries {
-                Button(.commonTryAgain, action: stream.retry)
+                Button(.commonTryAgain, systemImage: "arrow.clockwise", action: stream.retry)
                     .focused($focused, equals: "retry")
             } else if stream.phase != .failed {
                 if stream.canSeek {

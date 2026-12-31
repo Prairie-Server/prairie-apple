@@ -128,6 +128,7 @@ struct TVSettingsView: View {
                 title: .settingsPlaybackResetForDeviceConfirmTitle,
                 message: .settingsPlaybackResetForDeviceConfirmMessage,
                 confirmTitle: .settingsSubtitlesResetConfirm,
+                confirmSymbol: "arrow.counterclockwise",
                 cancel: closeModal,
                 confirm: confirmPlaybackReset
             )
@@ -136,6 +137,7 @@ struct TVSettingsView: View {
                 title: .settingsSubtitlesResetStyleTitle,
                 message: .settingsSubtitlesResetStyleMessage,
                 confirmTitle: .settingsSubtitlesResetConfirm,
+                confirmSymbol: "arrow.counterclockwise",
                 cancel: closeModal,
                 confirm: {
                     closeModal()
@@ -147,6 +149,7 @@ struct TVSettingsView: View {
                 title: .watchPartyOptionsLeave,
                 message: WatchPartyEntry.turnOffMessage,
                 confirmTitle: .watchPartyOptionsLeave,
+                confirmSymbol: "rectangle.portrait.and.arrow.forward",
                 cancel: closeModal,
                 confirm: {
                     ExperimentalFeature.watchParty.setEnabled(false)

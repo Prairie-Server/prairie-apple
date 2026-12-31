@@ -61,7 +61,7 @@ struct LiveTVFilters: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(.commonDone) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(.commonDone, systemImage: "checkmark") { dismiss() } }
             }
         }
         .task { await load() }
@@ -114,6 +114,7 @@ struct LiveTVFilters: View {
                     Text(verbatim: channel.displayName).lineLimit(1)
                     Spacer()
                 }
+                .accessibilityElement(children: .combine)
             }
         }
     }
@@ -134,9 +135,9 @@ struct LiveTVFilters: View {
         if loading {
             ProgressView().frame(maxWidth: .infinity)
         } else if failed {
-            Button(.commonRetry) { Task { await load() } }
+            Button(.commonRetry, systemImage: "arrow.clockwise") { Task { await load() } }
         } else if cursor != nil {
-            Button(.detailMore) { Task { await load() } }
+            Button(.detailMore, systemImage: "chevron.down") { Task { await load() } }
         }
     }
 
@@ -610,7 +611,7 @@ struct LiveTVPageEnd: View {
 
     var body: some View {
         if store.moreFailed.contains(view) {
-            Button(.commonRetry) { store.loadMore(view, retry: true, earlier: earlier != nil) }
+            Button(.commonRetry, systemImage: "arrow.clockwise") { store.loadMore(view, retry: true, earlier: earlier != nil) }
                 .padding()
         } else {
             ProgressView().frame(maxWidth: .infinity, minHeight: 56)
@@ -632,7 +633,7 @@ struct LiveTVNoMatches: View {
             Image(systemName: "magnifyingglass").font(.largeTitle).foregroundStyle(.secondary)
             Text(store.emptySearchTitle).font(.headline).multilineTextAlignment(.center)
             let hasQuery = !store.listing.search.isEmpty
-            Button(hasQuery ? LocalizedStringResource.settingsSearchClear : .filtersClear) {
+            Button(hasQuery ? LocalizedStringResource.settingsSearchClear : .filtersClear, systemImage: "xmark") {
                 if hasQuery { store.search("") } else { store.clearFilters() }
             }
             .buttonStyle(.bordered)
@@ -655,7 +656,7 @@ struct LiveTVNothingOfKind: View {
             icon: "tv", title: AppLanguage.string(checking ? store.emptySearchTitle : .webTvTypeFilterEmptyTitle, locale: locale),
             subtitle: checking ? nil : AppLanguage.string(.webTvTypeFilterEmptyBody, locale: locale)
         ) {
-            Button(.webTvTypeFilterAll) { store.setKind(nil) }.buttonStyle(.bordered)
+            Button(.webTvTypeFilterAll, systemImage: "list.bullet") { store.setKind(nil) }.buttonStyle(.bordered)
         }
     }
 }
@@ -951,7 +952,7 @@ struct LiveTVChannelBrowser: View {
             if let items = browserItems {
                 list(items)
             } else if store.onNowLoad == .failed {
-                Button(.commonRetry) { store.showOnNow() }
+                Button(.commonRetry, systemImage: "arrow.clockwise") { store.showOnNow() }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -1046,7 +1047,7 @@ struct LiveTVChannelBrowser: View {
                 LiveTVBrowseBar(onSearchChange: { searching = $0 }, store: store,
                                 localSearch: store.usesLiveGuide ? nil : $localSearch,
                                 presentFilters: { showingFilters = true })
-                if let close { Button(.commonDone, action: close) }
+                if let close { Button(.commonDone, systemImage: "checkmark", action: close) }
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
@@ -1061,23 +1062,23 @@ struct LiveTVChannelBrowser: View {
                     #if os(iOS)
                     Button(action: close) {
                         // A target of full size on a line of its old height.
-                        Text(.commonDone).padding(11).contentShape(Rectangle())
+                        Label(.commonDone, systemImage: "checkmark").padding(11).contentShape(Rectangle())
                     }
                     .padding(-11)
                     #else
-                    Button(.commonDone, action: close)
+                    Button(.commonDone, systemImage: "checkmark", action: close)
                     #endif
                 }
             }
             #if os(macOS)
             HStack {
                 Menu {
-                    Button(.tvGuideAll) { store.setFilter(.all) }
+                    Button(.tvGuideAll, systemImage: "list.bullet") { store.setFilter(.all) }
                     Button { store.setFilter(.favorites) } label: {
                         Label { Text(.tvGuideFavorites) } icon: { Image(systemName: "star") }
                     }
                     ForEach(store.collections) { collection in
-                        Button { store.setFilter(.collection(collection.id)) } label: { Text(verbatim: collection.name) }
+                        Button { store.setFilter(.collection(collection.id)) } label: { Label(collection.name, systemImage: "square.stack") }
                     }
                     Divider()
                     LiveTVKindMenu(store: store)
@@ -1148,7 +1149,7 @@ struct LiveTVChannelBrowser: View {
                         } else if items.isEmpty {
                             Text(store.emptySearchTitle).font(.headline).multilineTextAlignment(.center).padding()
                             let query = store.usesLiveGuide ? store.listing.search : localSearch
-                            Button(query.isEmpty ? LocalizedStringResource.filtersClear : .settingsSearchClear) {
+                            Button(query.isEmpty ? LocalizedStringResource.filtersClear : .settingsSearchClear, systemImage: "xmark") {
                                 if query.isEmpty {
                                     store.clearFilters()
                                 } else if store.usesLiveGuide {

@@ -261,10 +261,10 @@ struct AudioFullPlayerView: View {
         } description: {
             Text(verbatim: message)
         } actions: {
-            Button(retryTitle, action: retry)
+            Button(retryTitle, systemImage: "arrow.clockwise", action: retry)
                 .prairiePrimaryButton()
                 .disabled(audioStore.isSwitchingToAutomatic)
-            Button(.playerGoBack, action: minimize)
+            Button(.playerGoBack, systemImage: "chevron.backward", action: minimize)
                 .buttonStyle(.plain)
         }
         #endif

@@ -78,7 +78,7 @@ private struct PhoneRequestDiscoverRowView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity)
             } else if viewModel.moreFailed {
-                Button(.requestsDiscoverRowLoadMoreFailed) {
+                Button(.requestsDiscoverRowLoadMoreFailed, systemImage: "arrow.clockwise") {
                     Task { await viewModel.loadMore() }
                 }
                 .frame(maxWidth: .infinity)

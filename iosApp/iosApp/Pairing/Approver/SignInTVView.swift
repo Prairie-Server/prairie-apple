@@ -72,7 +72,7 @@ struct SignInTVView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(.commonCancel) {
+                    Button(.commonCancel, systemImage: "xmark") {
                         model?.stop()
                         onClose()
                     }
@@ -117,7 +117,7 @@ struct SignInTVView: View {
             }
 
             Section {
-                Button(.signInTvContinue) {
+                Button(.signInTvContinue, systemImage: "arrow.right") {
                     guard let server = servers.first(where: { $0.id == selectedServerId }) else { return }
                     lookUp(on: server)
                 }
@@ -198,7 +198,7 @@ struct DeviceLinkApprovalView: View {
                 NavigationStack {
                     ProgressView(.tvPairLinkResolving)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(.commonCancel, action: onClose) } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(.commonCancel, systemImage: "xmark", action: onClose) } }
                 }
             case .saved(let server):
                 SignInTVView(initialCode: link.code, initialServerId: server.id, onAddAccount: onAddAccount,
@@ -213,7 +213,7 @@ struct DeviceLinkApprovalView: View {
                         Button {
                             onSignIn(server, DeviceApprovalLink(server: server, code: link.code))
                         } label: {
-                            Text(.signInTvSignInFirst).font(.prairieHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                            Label(.signInTvSignInFirst, systemImage: "person.crop.circle").font(.prairieHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(.prairieOnSurface)
@@ -221,7 +221,7 @@ struct DeviceLinkApprovalView: View {
                         Spacer()
                     }
                     .padding(20)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(.commonCancel, action: onClose) } }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(.commonCancel, systemImage: "xmark", action: onClose) } }
                 }
             case .addServer(let url):
                 NavigationStack {
@@ -233,7 +233,7 @@ struct DeviceLinkApprovalView: View {
                         Button {
                             onAddServer(url)
                         } label: {
-                            Text(.companionUnknownServerAdd).font(.prairieHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                            Label(.companionUnknownServerAdd, systemImage: "plus").font(.prairieHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(.prairieOnSurface)
@@ -241,7 +241,7 @@ struct DeviceLinkApprovalView: View {
                         Spacer()
                     }
                     .padding(20)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(.commonCancel, action: onClose) } }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(.commonCancel, systemImage: "xmark", action: onClose) } }
                 }
             case .failed(let message):
                 NavigationStack {
@@ -250,7 +250,7 @@ struct DeviceLinkApprovalView: View {
                         Text(message).font(.prairieBody).multilineTextAlignment(.center)
                     }
                     .padding(24)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(.companionClose, action: onClose) } }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(.companionClose, systemImage: "xmark", action: onClose) } }
                 }
             }
         }

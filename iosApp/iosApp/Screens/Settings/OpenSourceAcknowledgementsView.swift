@@ -177,7 +177,7 @@ struct TVOpenSourceAcknowledgementsOverlay: View {
 
                     Spacer(minLength: 40)
 
-                    Button(.commonDone, action: dismiss)
+                    Button(.commonDone, systemImage: "checkmark", action: dismiss)
                         .font(.system(size: 24, weight: .semibold))
                         .frame(width: 210)
                         .buttonStyle(TVSettingsPaneRowStyle())

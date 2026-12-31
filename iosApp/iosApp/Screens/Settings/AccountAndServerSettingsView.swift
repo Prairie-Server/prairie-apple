@@ -89,7 +89,7 @@ struct AccountAndServerSettingsView: View {
                 Spacer(minLength: 8)
 
                 Button(action: onSwitchProfile) {
-                    Text(.menuSwitchProfile)
+                    Label(.menuSwitchProfile, systemImage: "person.2")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.prairieSettingsTextPrimary)
                         .padding(.horizontal, 10)

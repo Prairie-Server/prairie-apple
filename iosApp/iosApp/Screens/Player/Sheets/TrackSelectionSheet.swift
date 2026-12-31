@@ -74,7 +74,7 @@ struct TrackSelectionSheet: View {
             .prairieNavigationTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { onDismiss() } label: { Text(.commonDone) }
+                    Button { onDismiss() } label: { Label(.commonDone, systemImage: "checkmark") }
                 }
             }
         }

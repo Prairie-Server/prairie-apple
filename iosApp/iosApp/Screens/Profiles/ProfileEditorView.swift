@@ -273,7 +273,7 @@ struct ProfileEditorView: View {
                 )
             }
 
-            Button(saveLabel) {
+            Button(saveLabel, systemImage: "checkmark") {
                 guard !isLoading else { return }
                 Task { await submit() }
             }
@@ -588,7 +588,7 @@ struct ProfileEditorView: View {
                             .tint(.prairieSwitchOn)
                         }
 
-                        Button(saveLabel) {
+                        Button(saveLabel, systemImage: "checkmark") {
                             Task { await submit() }
                         }
                         .prairiePrimaryButton(isLoading: isLoading)
@@ -627,7 +627,7 @@ struct ProfileEditorView: View {
     @ViewBuilder
     private var avatarActions: some View {
         if edit != nil && (!draft.avatar.isEmpty || draft.avatarURL != nil || draft.photo != nil) {
-            Button(.profilesEditInitials) { chooseAvatar(nil) }
+            Button(.profilesEditInitials, systemImage: "textformat") { chooseAvatar(nil) }
                 .buttonStyle(GhostChipButtonStyle())
         }
     }
@@ -702,7 +702,7 @@ struct ProfileEditorView: View {
     @ViewBuilder
     private var deleteButton: some View {
         if edit?.canDelete == true {
-            Button(.profilesDeleteOption, role: .destructive) { confirmDeletion = true }
+            Button(.profilesDeleteOption, systemImage: "trash", role: .destructive) { confirmDeletion = true }
                 .disabled(isLoading)
         }
     }
@@ -914,10 +914,10 @@ struct ProfileEditorView: View {
                 }
             } label: {
                 if case .available = allowanceLoad {
-                    Text(.webProfilesAllowedTitlesHeading)
+                    Label(.webProfilesAllowedTitlesHeading, systemImage: "list.bullet")
                 } else {
                     HStack {
-                        if retrying { ProgressView().controlSize(.small) }
+                        if retrying { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
                         Text(.profilesAccessRetry)
                     }
                 }
@@ -977,6 +977,8 @@ struct ProfileEditorView: View {
                             if isRetryingLibraries {
                                 ProgressView()
                                     .controlSize(.small)
+                            } else {
+                                Image(systemName: "arrow.clockwise")
                             }
                             Text(.profilesAccessRetry)
                         }

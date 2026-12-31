@@ -136,7 +136,7 @@ struct TVLiveTVSearch: View {
                 if let matches, !matches.items.isEmpty {
                     results(TVLiveTVSearchResults(matches.items))
                 } else if failed {
-                    Button(.commonRetry) { retry &+= 1 }
+                    Button(.commonRetry, systemImage: "arrow.clockwise") { retry &+= 1 }
                 } else if let matches, answered == request {
                     EmptyStateView(icon: "magnifyingglass", title: AppLanguage.string(
                         matches.searchPartial == true ? .tvSearchCheckingPrograms : .searchEmpty, locale: locale
@@ -208,7 +208,7 @@ struct TVLiveTVSearch: View {
                 .buttonBorderShape(.capsule)
             }
             Button { store.tvPanel = nil } label: {
-                Text(.commonCancel).font(.system(size: 23, weight: .semibold))
+                Label(.commonCancel, systemImage: "xmark").font(.system(size: 23, weight: .semibold))
             }
             .buttonBorderShape(.capsule)
             .focused($cancelFocused)

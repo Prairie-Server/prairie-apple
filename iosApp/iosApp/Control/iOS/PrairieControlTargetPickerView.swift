@@ -119,7 +119,7 @@ struct PrairieControlTargetPickerView: View {
 
             if canDisconnect {
                 Button(role: .destructive) { controller.disconnect() } label: {
-                    Text(.remoteTurnOffControlMode).frame(maxWidth: .infinity)
+                    Label(.remoteTurnOffControlMode, systemImage: "xmark").frame(maxWidth: .infinity)
                 }
                 .listRowBackground(Color.prairieChromeRestingFill)
             }

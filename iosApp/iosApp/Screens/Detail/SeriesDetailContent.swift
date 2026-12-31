@@ -986,7 +986,7 @@ struct SeriesDetailContent<BelowOverview: View>: View {
                     if let hierarchyError {
                         HStack {
                             Text(hierarchyError)
-                            Button(.commonRetry) {
+                            Button(.commonRetry, systemImage: "arrow.clockwise") {
                                 pendingEpisodePlayRequest = nil
                                 hierarchyRetryTask?.cancel()
                                 hierarchyRetryTask = Task { await onRetryHierarchy() }
@@ -1004,7 +1004,7 @@ struct SeriesDetailContent<BelowOverview: View>: View {
                         // was kept, and Retry reads them again.
                         HStack {
                             Text(.detailErrorLoadEpisodes)
-                            Button(.commonRetry) {
+                            Button(.commonRetry, systemImage: "arrow.clockwise") {
                                 // The read below runs only when the season
                                 // changes, so this is the one read again.
                                 Task {

@@ -58,10 +58,10 @@ struct TVPairingReceiverView: View {
             MarqueeTVBody(Self.consentDetail(serverName: serverName, accountName: accountName))
                 .padding(.top, 28)
             actions {
-                Button { coordinator.allowPendingServer() } label: { Text(.tvPairingAllow) }
+                Button { coordinator.allowPendingServer() } label: { Label(.tvPairingAllow, systemImage: "checkmark") }
                     .buttonStyle(.marquee(.primary, fullWidth: false))
                     .focused($focused, equals: .primary)
-                Button { Task { await coordinator.denyPendingServer() } } label: { Text(.companionDeny) }
+                Button { Task { await coordinator.denyPendingServer() } } label: { Label(.companionDeny, systemImage: "nosign") }
                     .buttonStyle(.marquee(.glass, fullWidth: false))
                     .focused($focused, equals: .secondary)
             }
@@ -93,7 +93,7 @@ struct TVPairingReceiverView: View {
             MarqueeTVBody(completedSummary(serverNames))
                 .padding(.top, 28)
             actions {
-                Button { advance() } label: { Text(.tvPairingContinue) }
+                Button { advance() } label: { Label(.tvPairingContinue, systemImage: "arrow.right") }
                     .buttonStyle(.marquee(.primary, fullWidth: false))
                     .focused($focused, equals: .primary)
             }
@@ -122,19 +122,19 @@ struct TVPairingReceiverView: View {
             actions {
                 if let alternate {
                     Button { coordinator.useAlternateAddress() } label: {
-                        Text(.tvPairingUseAlternate(Self.hostLabel(alternate.url)))
+                        Label(.tvPairingUseAlternate(Self.hostLabel(alternate.url)), systemImage: "network")
                     }
                     .buttonStyle(.marquee(.primary, fullWidth: false))
                     .focused($focused, equals: .primary)
-                    Button { coordinator.retryPushedAddress() } label: { Text(.commonTryAgain) }
+                    Button { coordinator.retryPushedAddress() } label: { Label(.commonTryAgain, systemImage: "arrow.clockwise") }
                         .buttonStyle(.marquee(.glass, fullWidth: false))
                         .focused($focused, equals: .secondary)
                 } else {
-                    Button { coordinator.retryPushedAddress() } label: { Text(.commonTryAgain) }
+                    Button { coordinator.retryPushedAddress() } label: { Label(.commonTryAgain, systemImage: "arrow.clockwise") }
                         .buttonStyle(.marquee(.primary, fullWidth: false))
                         .focused($focused, equals: .primary)
                 }
-                Button { cancel() } label: { Text(.commonCancel) }
+                Button { cancel() } label: { Label(.commonCancel, systemImage: "xmark") }
                     .buttonStyle(.marquee(.plain, fullWidth: false))
                     .focused($focused, equals: .tertiary)
             }
@@ -143,7 +143,7 @@ struct TVPairingReceiverView: View {
             MarqueeTVBody(Self.failureText(name: name, code: code, help: help, signIn: isSignIn))
                 .padding(.top, 28)
             actions {
-                Button { cancel() } label: { Text(.commonTryAgain) }
+                Button { cancel() } label: { Label(.commonTryAgain, systemImage: "arrow.clockwise") }
                     .buttonStyle(.marquee(.primary, fullWidth: false))
                     .focused($focused, equals: .primary)
             }
@@ -252,7 +252,7 @@ struct TVPairingReceiverView: View {
     }
 
     private func cancelButton(_ control: Control) -> some View {
-        Button { cancel() } label: { Text(.commonCancel) }
+        Button { cancel() } label: { Label(.commonCancel, systemImage: "xmark") }
             .buttonStyle(.marquee(.glass, fullWidth: false))
             .focused($focused, equals: control)
     }

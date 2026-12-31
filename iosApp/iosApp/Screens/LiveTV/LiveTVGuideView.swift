@@ -386,7 +386,7 @@ struct LiveTVGuideView: View {
             } label: { Text(.tvGuideFilterLabel) }
             .pickerStyle(.inline)
             if store.listing.group != nil {
-                Button(.filtersClear) { store.setFilter(.all) }
+                Button(.filtersClear, systemImage: "xmark") { store.setFilter(.all) }
             }
             Divider()
             LiveTVKindMenu(store: store)
@@ -450,7 +450,7 @@ struct LiveTVGuideView: View {
             Button {
                 store.showNow()
             } label: {
-                Text(.tvGuideNow)
+                Label(.tvGuideNow, systemImage: "clock")
             }
             Button {
                 store.shiftWindow(by: LiveTVGuideLoader.shift)
@@ -575,7 +575,7 @@ struct LiveTVGuideView: View {
 
     private func failure(_ title: LocalizedStringResource, retry: @escaping () -> Void) -> some View {
         EmptyStateView(icon: "exclamationmark.triangle", title: AppLanguage.string(title, locale: locale)) {
-            Button(.commonTryAgain, action: retry).prairiePrimaryButton().fixedSize()
+            Button(.commonTryAgain, systemImage: "arrow.clockwise", action: retry).prairiePrimaryButton().fixedSize()
         }
     }
 
@@ -627,7 +627,7 @@ struct LiveTVGuideView: View {
             EmptyStateView(icon: "tv.slash", title: AppLanguage.string(.tvUnavailableTitle, locale: locale),
                            subtitle: AppLanguage.string(.tvGuideScheduledOnly, locale: locale)) {
                 if store.filter != .all || store.listing.group != nil {
-                    Button(.tvGuideAll) { store.clearFilters() }.buttonStyle(.bordered)
+                    Button(.tvGuideAll, systemImage: "list.bullet") { store.clearFilters() }.buttonStyle(.bordered)
                 }
             }
         } else {
@@ -644,7 +644,7 @@ struct LiveTVGuideView: View {
             LiveTVNothingOfKind(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !search.isEmpty || (!store.usesLiveGuide && store.listing.group != nil) {
             EmptyStateView(icon: "magnifyingglass", title: AppLanguage.string(.searchEmpty, locale: locale)) {
-                Button(search.isEmpty ? LocalizedStringResource.filtersClear : .settingsSearchClear) {
+                Button(search.isEmpty ? LocalizedStringResource.filtersClear : .settingsSearchClear, systemImage: "xmark") {
                     if search.isEmpty { store.setFilter(.all) } else { searchText = "" }
                 }
                 .buttonStyle(.bordered)
@@ -673,7 +673,7 @@ struct LiveTVGuideView: View {
             icon: text.icon, title: AppLanguage.string(text.title, locale: locale),
             subtitle: AppLanguage.string(text.body, locale: locale)
         ) {
-            if store.filter != .all { Button(.tvGuideAll) { store.clearFilters() }.buttonStyle(.bordered) }
+            if store.filter != .all { Button(.tvGuideAll, systemImage: "list.bullet") { store.clearFilters() }.buttonStyle(.bordered) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

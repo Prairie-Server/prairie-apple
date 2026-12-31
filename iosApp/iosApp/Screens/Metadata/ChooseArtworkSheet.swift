@@ -69,10 +69,10 @@ struct ChooseArtworkSheet: View {
             .navigationTitle(Text(.curationChooseArtworkTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(.commonDone) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(.commonDone, systemImage: "checkmark") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) { filters }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(.curationApply) {
+                    Button(.curationApply, systemImage: "checkmark") {
                         guard let image = model.selectedImage else { return }
                         Task { if await model.applyImage(image) { applied() } }
                     }.disabled(!model.canApplySelection)

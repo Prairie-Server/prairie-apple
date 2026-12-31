@@ -419,7 +419,7 @@ struct SubtitleTranslateMenu: View {
             .prairieNavigationTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { onDismiss() } label: { Text(.commonDone) }
+                    Button { onDismiss() } label: { Label(.commonDone, systemImage: "checkmark") }
                 }
             }
             .task { await controller.refreshQuota() }
@@ -471,11 +471,11 @@ struct SubtitleTranslateMenu: View {
                     Image(systemName: "exclamationmark.triangle")
                 }
                     .foregroundStyle(.secondary)
-                progressButton(title: .playerAiTranslateDismiss) { onDismiss() }
+                progressButton(title: .playerAiTranslateDismiss, systemImage: "xmark") { onDismiss() }
                 if controller.hasHeldRequest {
                     // The request may have started a job, so it is not sent
                     // again until the user lets it go.
-                    progressButton(title: .playerAiTranslateDiscardHeldRequest, focusID: "progress-discard",
+                    progressButton(title: .playerAiTranslateDiscardHeldRequest, systemImage: "arrow.uturn.backward", focusID: "progress-discard",
                                    seedsFocus: false) {
                         controller.discardHeldRequest()
                     }
@@ -490,7 +490,7 @@ struct SubtitleTranslateMenu: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                progressButton(title: .commonCancel) {
+                progressButton(title: .commonCancel, systemImage: "xmark") {
                     controller.cancelActiveJob()
                 }
             }
@@ -593,15 +593,15 @@ private extension SubtitleTranslateMenu {
     }
 
     @ViewBuilder
-    func progressButton(title: LocalizedStringResource, focusID: String = "progress-action", seedsFocus: Bool = true,
+    func progressButton(title: LocalizedStringResource, systemImage: String, focusID: String = "progress-action", seedsFocus: Bool = true,
                         action: @escaping () -> Void) -> some View {
         #if os(tvOS)
-        Button(action: action) { Text(title) }
+        Button(action: action) { Label(title, systemImage: systemImage) }
             .buttonStyle(.bordered)
             .focused($focusedLanguageID, equals: focusID)
             .onAppear { if seedsFocus { focusedLanguageID = focusID } }
         #else
-        Button(action: action) { Text(title) }
+        Button(action: action) { Label(title, systemImage: systemImage) }
             .buttonStyle(.bordered)
         #endif
     }

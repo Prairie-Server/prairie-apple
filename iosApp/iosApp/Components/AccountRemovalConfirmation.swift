@@ -35,6 +35,7 @@ struct AccountRemovalConfirmationModifier: ViewModifier {
                     title: .verbatim(request.title),
                     message: request.message.flatMap { $0.isEmpty ? nil : .verbatim($0) },
                     confirmTitle: .verbatim(request.confirmTitle),
+                    confirmSymbol: request.confirmSymbol,
                     cancel: cancel,
                     confirm: { router.perform(request) }
                 )

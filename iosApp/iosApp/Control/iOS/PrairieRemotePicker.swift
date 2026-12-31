@@ -405,9 +405,9 @@ struct PrairieRemotePicker: View {
 
     @ViewBuilder private func footerButtons(_ source: PrairieRemoteDevice) -> some View {
         if listed.count > 1 {
-            footerButton(.remoteDevicesSave) { editing = PrairieRemoteGroupDraft(rooms: devices.roomsOn) }
+            footerButton(.remoteDevicesSave, systemImage: "square.and.arrow.down") { editing = PrairieRemoteGroupDraft(rooms: devices.roomsOn) }
         }
-        footerButton(devices.roomsOn.count > 1 ? .remoteDevicesStopAll : .castRemoteStopPlayback, isLit: pointsAtStop) {
+        footerButton(devices.roomsOn.count > 1 ? .remoteDevicesStopAll : .castRemoteStopPlayback, systemImage: "stop.fill", isLit: pointsAtStop) {
             taps += 1
             devices.perform("stop_all", from: source)
             dismiss()
@@ -415,9 +415,9 @@ struct PrairieRemotePicker: View {
         .id(Self.stop)
     }
 
-    private func footerButton(_ label: LocalizedStringResource, isLit: Bool = false, action: @escaping () -> Void) -> some View {
+    private func footerButton(_ label: LocalizedStringResource, systemImage: String, isLit: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(label)
+            Label(label, systemImage: systemImage)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(isLit ? Color.prairieOnSurface : Color.prairieSecondaryText)
                 .frame(maxWidth: .infinity, minHeight: 48)

@@ -109,6 +109,7 @@ struct LiveTVMiniPlayer: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
+                    .accessibilityElement(children: .combine)
                 }
                 .accessibilityHint(Text(.tvMenuWatch))
                 if stream.phase == .failed, stream.status?.canRetry == true {

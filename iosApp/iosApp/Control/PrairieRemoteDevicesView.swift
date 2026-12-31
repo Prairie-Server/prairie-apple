@@ -235,7 +235,7 @@ private struct PrairieRemoteTVGroupEditor: View {
                     symbol: device.symbol, name: devices.title(device), isOn: rooms.contains(device.id)
                 ) { rooms.formSymmetricDifference([device.id]) }
             }
-            Button(.remoteDevicesSave) {
+            Button(.remoteDevicesSave, systemImage: "checkmark") {
                 devices.perform("save_group", targets: chosen, name: trimmed, groupId: group?.id)
                 onClose()
             }

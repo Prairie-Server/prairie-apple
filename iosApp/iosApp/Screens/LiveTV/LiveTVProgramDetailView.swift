@@ -200,7 +200,7 @@ struct LiveTVProgramDetailView: View {
             .background(Color.prairieSurface.ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(.commonDone) { dismiss() }
+                    Button(.commonDone, systemImage: "checkmark") { dismiss() }
                 }
             }
         }
@@ -313,7 +313,7 @@ struct LiveTVCollectionsView: View {
             .navigationTitle(Text(.tvCollectionsTitle))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(.commonDone) { dismiss() }
+                    Button(.commonDone, systemImage: "checkmark") { dismiss() }
                 }
             }
         }

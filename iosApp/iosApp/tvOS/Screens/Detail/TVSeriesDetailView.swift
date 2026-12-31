@@ -879,7 +879,7 @@ struct TVSeriesDetailView: View {
     private func hierarchyErrorRow(_ message: String) -> some View {
         HStack {
             Text(message)
-            Button(.commonRetry, action: retryHierarchy)
+            Button(.commonRetry, systemImage: "arrow.clockwise", action: retryHierarchy)
         }
         .font(.system(size: 18))
     }
@@ -997,7 +997,7 @@ struct TVSeriesDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text(hierarchyError)
                     .font(.system(size: 22))
-                Button(.commonRetry, action: retryHierarchy)
+                Button(.commonRetry, systemImage: "arrow.clockwise", action: retryHierarchy)
             }
             .frame(maxWidth: .infinity, minHeight: episodeRailReservedHeight, alignment: .topLeading)
             .focusSection()
@@ -1016,7 +1016,7 @@ struct TVSeriesDetailView: View {
                     // kept, and Retry reads them again.
                     Text(.detailErrorLoadEpisodes)
                         .foregroundStyle(Color.prairieSecondaryText)
-                    Button(.commonRetry) {
+                    Button(.commonRetry, systemImage: "arrow.clockwise") {
                         Task { await episodeGaps.load(EpisodeGapsSeason(season: season, series: detail, libraryId: libraryId)) }
                     }
                 } else if isLoadingEpisodes || filelessGapRead == .loading {

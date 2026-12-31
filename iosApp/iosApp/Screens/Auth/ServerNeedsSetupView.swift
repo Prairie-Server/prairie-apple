@@ -65,7 +65,7 @@ struct ServerNeedsSetupView: View {
         }
 
         Button(action: retry) {
-            Text(retryModel.isChecking ? LocalizedStringResource.notReadyChecking : .notReadyCheck)
+            Label(retryModel.isChecking ? LocalizedStringResource.notReadyChecking : .notReadyCheck, systemImage: "arrow.clockwise")
         }
         .buttonStyle(.marquee(.primary, isLoading: retryModel.isChecking))
         .disabled(retryModel.isChecking)
@@ -79,7 +79,7 @@ struct ServerNeedsSetupView: View {
             .padding(.top, 12)
         }
 
-        Button(.commonChangeServer, action: changeServer)
+        Button(.commonChangeServer, systemImage: "server.rack", action: changeServer)
             .buttonStyle(.marqueePlain)
             .padding(.top, 6)
     }

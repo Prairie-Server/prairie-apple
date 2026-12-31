@@ -146,7 +146,8 @@ struct PrairieControlLoadingMark: View {
                     .frame(width: size * 2, height: size * 2)
             }
             .overlay {
-                Image("PrairieMark").resizable().scaledToFit().frame(height: size * 0.58)
+                PrairieIconArt().frame(width: size * 0.58, height: size * 0.58)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.14, style: .continuous))
                     .shadow(color: Color.prairiePrimary.opacity(0.48), radius: size * 0.13)
             }
             .frame(width: size, height: size)

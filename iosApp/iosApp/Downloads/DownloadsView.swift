@@ -19,16 +19,16 @@ struct DownloadStoreGate<Content: View>: View {
             VStack {
                 if manager.showsDownloads {
                     if retry {
-                        Button(.commonRetry) { retry = false }
+                        Button(.commonRetry, systemImage: "arrow.clockwise") { retry = false }
                     } else {
-                        ProgressView()
+                        RisingSunLoading()
                             .task {
                                 await manager.ensureCapability()
                                 if !Task.isCancelled { retry = true }
                             }
                     }
                 }
-                Button(.commonBack) {
+                Button(.commonBack, systemImage: "chevron.backward") {
                     if let onBack { onBack() } else { dismiss() }
                 }
             }
@@ -163,7 +163,7 @@ struct DownloadsView: View {
             Button {
                 router.switchTab(to: .libraries)
             } label: {
-                Text(.downloadsManagerBrowseLibraries)
+                Label(.downloadsManagerBrowseLibraries, systemImage: "rectangle.stack")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.prairieOnSurface)
                     .padding(.horizontal, 18)

@@ -889,8 +889,7 @@ struct SearchView: View {
         #if os(tvOS)
         HStack {
             Spacer()
-            ProgressView()
-                .tint(.prairieOnSurface)
+            RisingSunLoading()
                 .padding()
             Spacer()
         }
@@ -1427,7 +1426,7 @@ private struct SearchQuickPreviewPane: View {
                 .buttonStyle(.plain)
 
                 Button(action: onOpenDetails) {
-                    Text(.detailDetails)
+                    Label(.detailDetails, systemImage: "info.circle")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.prairieOnSurface)
                         .frame(maxWidth: .infinity)

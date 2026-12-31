@@ -29,7 +29,8 @@ struct OnboardingTourView: View {
                             if verticalToolbarEdge != nil {
                                 Label(.firstRunTourSkip, systemImage: "xmark")
                             } else {
-                                Text(.firstRunTourSkip)
+                                Label(.firstRunTourSkip, systemImage: "xmark")
+                                    .labelStyle(.titleAndIcon)
                             }
                         }
                         .disabled(viewModel.isSaving)
@@ -58,8 +59,7 @@ struct OnboardingTourView: View {
             MarqueeScrim(style: .ambient)
             Group {
                 if viewModel.isLoading || viewModel.steps.isEmpty {
-                    ProgressView()
-                        .tint(Color.prairieOnSurface)
+                    RisingSunLoading()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     tourBody
@@ -105,7 +105,7 @@ struct OnboardingTourView: View {
             if let error = viewModel.error {
                 VStack(alignment: .leading, spacing: 8) {
                     MarqueeErrorText(error)
-                    Button(.firstRunTourContinueWithoutSaving) {
+                    Button(.firstRunTourContinueWithoutSaving, systemImage: "arrow.right") {
                         Task { await viewModel.continueWithoutSaving() }
                     }
                     .buttonStyle(.marquee(.glass, fullWidth: false))
@@ -116,7 +116,7 @@ struct OnboardingTourView: View {
 
             HStack(spacing: 10) {
                 if viewModel.currentIndex > 0 {
-                    Button(.commonBack) { viewModel.back() }
+                    Button(.commonBack, systemImage: "chevron.backward") { viewModel.back() }
                         .buttonStyle(.marquee(.glass, fullWidth: false))
                         .disabled(viewModel.isSaving)
                 }
@@ -129,10 +129,11 @@ struct OnboardingTourView: View {
                         }
                     }
                 } label: {
-                    Text(viewModel.isSaving
+                    Label(viewModel.isSaving
                         ? LocalizedStringResource.firstRunTourSaving
                         : step.kind == "handoff" || isLast ? .commonDone
-                        : viewModel.currentIndex == 0 ? .firstRunTourShowMe : .firstRunTourNext)
+                        : viewModel.currentIndex == 0 ? .firstRunTourShowMe : .firstRunTourNext,
+                          systemImage: step.kind == "handoff" || isLast ? "checkmark" : "arrow.right")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.marquee(.primary, isLoading: viewModel.isSaving))
@@ -176,7 +177,7 @@ struct OnboardingTourView: View {
                let label = step.actionLabel,
                let route = step.route,
                Self.supportedRoutes.contains(route) {
-                Button(label) {
+                Button(label, systemImage: "arrow.right") {
                     Task { await viewModel.finish(route: route) }
                 }
                 .buttonStyle(.marquee(.glass, fullWidth: false))
@@ -247,6 +248,7 @@ struct OnboardingTourView: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .disabled(viewModel.isSaving)
             }
         }

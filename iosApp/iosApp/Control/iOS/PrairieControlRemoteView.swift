@@ -335,7 +335,7 @@ struct PrairieControlRemoteView: View {
                 controller.cancelReconnect()
                 dismiss()
             } label: {
-                Text(.remoteReconnectStop)
+                Label(.remoteReconnectStop, systemImage: "stop.fill")
                     .font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.bordered)
@@ -723,7 +723,7 @@ struct RemoteNowPlayingContent: View {
             Button {
                 onCommand(keepWatching)
             } label: {
-                Text(.upNextKeepWatching)
+                Label(.upNextKeepWatching, systemImage: "play.fill")
                     .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(.white.opacity(0.12), in: Capsule())
@@ -1261,7 +1261,7 @@ private struct RemoteOptionMenus: View, Equatable {
                         Button {
                             onCommand(.setSubtitleSyncMs(next))
                         } label: {
-                            Text(verbatim: (offset > 0 ? "+" : "") + LocaleFormat.integer(offset) + " ms")
+                            Text(verbatim: (offset > 0 ? "+" : "") + LocaleFormat.integer(offset) + " ms").monospacedDigit()
                         }
                         .disabled(!(-10_000...10_000).contains(next) || next == current)
                     }

@@ -1193,7 +1193,7 @@ struct TVLiveTVGuideView: View {
         if failed && !LiveTVFeatureStore.shared.isKnownUnavailable {
             VStack(spacing: 32) {
                 content().fixedSize(horizontal: false, vertical: true)
-                Button(.commonRetry) {
+                Button(.commonRetry, systemImage: "arrow.clockwise") {
                     if shownView == .onNow { store.showOnNow() } else { store.showGuide() }
                     pendingEntry = .first
                 }

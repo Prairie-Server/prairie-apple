@@ -184,6 +184,7 @@ struct ProfileSelectionView: View {
                 message: .profilesRememberOfferBodyAppleTv,
                 cancelTitle: .launchOfferAsk,
                 confirmTitle: .launchOfferRemember,
+                confirmSymbol: "checkmark",
                 isDestructive: false,
                 cancel: { answerRememberOffer(remember: false) },
                 confirm: { answerRememberOffer(remember: true) }

@@ -820,7 +820,7 @@ struct MobilePlayerTimeline: View {
                 showsRemainingTime.toggle()
                 viewModel.resumeAutoHide()
             } label: {
-                Text(text)
+                Text(text).monospacedDigit()
                     .frame(minWidth: 44, minHeight: 44, alignment: .bottomTrailing)
                     .contentShape(Rectangle())
             }
@@ -845,9 +845,7 @@ struct MobilePlayerTimeline: View {
                 // It keeps its name when the others have only their symbols.
                 Button(action: openRooms) {
                     HStack(spacing: 6) {
-                        if symbols {
-                            Image(systemName: PrairieRemoteRoomsButton.symbol).font(.system(size: 15, weight: .medium))
-                        }
+                        Image(systemName: PrairieRemoteRoomsButton.symbol).font(.system(size: 15, weight: .medium))
                         Text(.remoteDevicesTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
                     }
                     .foregroundStyle(.white)
@@ -1180,7 +1178,7 @@ struct MobilePlayerTouchLock: View {
                 // A touch only reveals the prompt. Voice Control and other
                 // assistive actions can unlock even after the prompt fades.
                 .accessibilityRepresentation {
-                    Button(.playerControlsUnlockTouches, action: unlock)
+                    Button(.playerControlsUnlockTouches, systemImage: "lock.open", action: unlock)
                         .accessibilityAction(.escape, unlock)
                 }
                 .accessibilityHidden(visible)

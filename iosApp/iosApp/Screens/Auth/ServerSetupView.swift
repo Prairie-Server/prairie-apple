@@ -100,7 +100,7 @@ struct ServerSetupView: View {
             } trailing: {
                 // Back and swipe-back wait for a connect; this stops it.
                 if viewModel.isLoading {
-                    Button(.commonCancel) { viewModel.cancelConnect() }
+                    Button(.commonCancel, systemImage: "xmark") { viewModel.cancelConnect() }
                         .buttonStyle(.marquee(.plain, fullWidth: false))
                         // The label, not the button's padding, meets the column's edge.
                         .padding(.trailing, -MarqueeMetrics.buttonPadding)
@@ -176,7 +176,7 @@ struct ServerSetupView: View {
         }
 
         Button(action: connect) {
-            Text(viewModel.isLoading ? LocalizedStringResource.setupConnecting : .setupContinue)
+            Label(viewModel.isLoading ? LocalizedStringResource.setupConnecting : .setupContinue, systemImage: "arrow.right")
         }
         .buttonStyle(.marquee(.primary, isLoading: viewModel.isLoading))
         .disabled(viewModel.isLoading)

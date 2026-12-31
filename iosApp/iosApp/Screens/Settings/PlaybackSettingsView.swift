@@ -167,7 +167,7 @@ struct PlaybackSettingsView: View {
                 .foregroundStyle(Color.prairieSettingsTextSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         } value: {
-            inlinePillButton(.settingsLearnedLimitReset, disabled: false) {
+            inlinePillButton(.settingsLearnedLimitReset, systemImage: "arrow.counterclockwise", disabled: false) {
                 Task { await viewModel.resetLearnedConnectionLimit() }
             }
         }
@@ -201,6 +201,7 @@ struct PlaybackSettingsView: View {
                     viewModel.isTestingConnectionSpeed
                         ? SettingsViewModel.testingSpeedLabel
                         : SettingsViewModel.testSpeedAction,
+                    systemImage: "speedometer",
                     disabled: viewModel.isTestingConnectionSpeed
                 ) {
                     Task { await viewModel.testConnectionSpeed() }
@@ -233,11 +234,12 @@ struct PlaybackSettingsView: View {
 
     private func inlinePillButton(
         _ label: LocalizedStringResource,
+        systemImage: String,
         disabled: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text(label)
+            Label(label, systemImage: systemImage)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(disabled ? Color.prairieSettingsTextTertiary : Color.prairieSettingsTextPrimary)
                 .padding(.horizontal, 11)
@@ -456,7 +458,7 @@ struct PlaybackSettingsView: View {
                     }
                     .accessibilityElement(children: .combine)
                 } value: {
-                    inlinePillButton(.remoteDevicesAskAgain, disabled: false) {
+                    inlinePillButton(.remoteDevicesAskAgain, systemImage: "arrow.clockwise", disabled: false) {
                         PrairieRemoteDevices.shared.askAgain(permission)
                     }
                 }

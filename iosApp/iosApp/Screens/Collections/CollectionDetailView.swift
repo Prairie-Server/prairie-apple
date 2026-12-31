@@ -149,7 +149,7 @@ private struct NextPageRow: View {
         }
         #else
         if viewModel.nextPageFailed {
-            Button(.commonRetry) {
+            Button(.commonRetry, systemImage: "arrow.clockwise") {
                 guard !viewModel.isLoading else { return }
                 Task { await viewModel.loadMore() }
             }

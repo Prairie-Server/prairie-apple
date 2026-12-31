@@ -823,6 +823,7 @@ struct TVSettingsConfirmationOverlay: View {
     var message: LocalizedStringResource? = nil
     var cancelTitle: LocalizedStringResource = .commonCancel
     let confirmTitle: LocalizedStringResource
+    let confirmSymbol: String
     var isDestructive = true
     let cancel: () -> Void
     let confirm: () -> Void
@@ -853,7 +854,7 @@ struct TVSettingsConfirmationOverlay: View {
 
                 HStack(spacing: 16) {
                     Button(action: cancel) {
-                        Text(cancelTitle)
+                        Label(cancelTitle, systemImage: "xmark")
                             .font(.system(size: 24, weight: .semibold))
                             .frame(maxWidth: .infinity, alignment: .center)
                             .lineLimit(1)
@@ -864,7 +865,7 @@ struct TVSettingsConfirmationOverlay: View {
                     .focused($focusedAction, equals: .cancel)
 
                     Button(action: confirm) {
-                        Text(confirmTitle)
+                        Label(confirmTitle, systemImage: confirmSymbol)
                             .font(.system(size: 24, weight: .semibold))
                             .frame(maxWidth: .infinity, alignment: .center)
                             .lineLimit(1)
@@ -946,7 +947,7 @@ struct TVURLQROverlay: View {
                         .accessibilityValue(url.absoluteString)
 
                     Button(action: dismiss) {
-                        Text(.commonDone)
+                        Label(.commonDone, systemImage: "checkmark")
                             .font(.system(size: 24, weight: .semibold))
                             .frame(maxWidth: .infinity, alignment: .center)
                     }

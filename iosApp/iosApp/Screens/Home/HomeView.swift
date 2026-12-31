@@ -383,7 +383,7 @@ struct HomeView: View {
                 .lineLimit(2)
                 #endif
                 .fixedSize(horizontal: false, vertical: true)
-            Button(.commonRetry, action: retryCatalog)
+            Button(.commonRetry, systemImage: "arrow.clockwise", action: retryCatalog)
                 .buttonStyle(.bordered)
                 .fixedSize()
         }

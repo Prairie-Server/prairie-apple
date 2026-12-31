@@ -308,7 +308,7 @@ struct PlayerNextUpScreen: View {
 
     private var stopShufflingButton: some View {
         Button(action: onStopShuffling) {
-            Text(.upNextStopShuffling)
+            Label(.upNextStopShuffling, systemImage: "stop.fill")
                 .font(.system(size: captionSize, weight: .semibold))
         }
         .buttonStyle(AutoPlayToggleButtonStyle())
@@ -622,7 +622,7 @@ struct PlayerNextUpScreen: View {
     private func secondaryActions(compact: Bool, stacked: Bool = false) -> some View {
         if viewModel.nextUpOffersKeepWatching {
             Button(action: { viewModel.keepWatchingCurrentEpisode() }) {
-                Text(.upNextKeepWatching)
+                Label(.upNextKeepWatching, systemImage: "play.fill")
                     .frame(maxWidth: .infinity, minHeight: compact ? 24 : 44)
             }
             .prairieSecondaryButton()
@@ -648,7 +648,7 @@ struct PlayerNextUpScreen: View {
         Button {
             viewModel.setNextUpAutoPlayEnabled(!viewModel.settings.autoPlayNextEpisode)
         } label: {
-            Text(viewModel.settings.autoPlayNextEpisode ? LocalizedStringResource.upNextAutoPlayOn : .upNextAutoPlayOff)
+            Label(viewModel.settings.autoPlayNextEpisode ? LocalizedStringResource.upNextAutoPlayOn : .upNextAutoPlayOff, systemImage: viewModel.settings.autoPlayNextEpisode ? "play.circle" : "pause.circle")
                 .font(.system(size: captionSize, weight: .semibold))
         }
         .buttonStyle(AutoPlayToggleButtonStyle())

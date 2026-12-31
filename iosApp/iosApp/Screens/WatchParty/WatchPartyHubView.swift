@@ -206,12 +206,12 @@ private struct WatchPartyEndConfirmation: View {
         VStack(spacing: 32) {
             Text(.watchPartyEndConfirmTitle).font(.title2)
             HStack(spacing: 24) {
-                Button { dismiss() } label: { Text(.commonCancel) }
+                Button { dismiss() } label: { Label(.commonCancel, systemImage: "xmark") }
                     .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                 Button(role: .destructive) {
                     dismiss()
                     Task { await session.endParty() }
-                } label: { Text(.watchPartyEndConfirm) }
+                } label: { Label(.watchPartyEndConfirm, systemImage: "stop.fill") }
                     .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
             }
         }
@@ -316,7 +316,7 @@ private struct WatchPartyEntryView: View {
             Button {
                 Task { await session.create(mode: .vote) }
             } label: {
-                Text(.watchPartyPageStartVote)
+                Label(.watchPartyPageStartVote, systemImage: "hand.thumbsup")
             }
             .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
             #if os(tvOS)
@@ -358,7 +358,7 @@ private struct WatchPartyEntryView: View {
         Button {
             Task { await session.join(invitation: invitation) }
         } label: {
-            Text(.watchPartyCodeJoinParty)
+            Label(.watchPartyCodeJoinParty, systemImage: "person.2")
         }
         .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
         .disabled(invitation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || session.locksControls || !session.supportsSynchronizedParty)
@@ -371,7 +371,7 @@ private struct WatchPartyEntryView: View {
     @ViewBuilder
     private var retryButton: some View {
         if !session.supportsSynchronizedParty {
-            Button(action: onCheckSupport) { Text(.watchPartyPageCheckAgain) }
+            Button(action: onCheckSupport) { Label(.watchPartyPageCheckAgain, systemImage: "arrow.clockwise") }
                 .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                 .disabled(isCheckingSupport)
                 #if os(tvOS)
@@ -687,7 +687,7 @@ struct WatchPartyLobbyView: View {
         switch primaryAction {
         case .chooseTitle:
             Button { openSheet(.select) } label: {
-                Text(room.selectedContentId == nil ? LocalizedStringResource.watchPartyButtonChooseTitle : .watchPartyButtonChangeTitle)
+                Label(room.selectedContentId == nil ? LocalizedStringResource.watchPartyButtonChooseTitle : .watchPartyButtonChangeTitle, systemImage: room.selectedContentId == nil ? "film" : "arrow.left.arrow.right")
             }
                 .buttonStyle(WatchPartyButtonStyle(kind: .primary))
                 .disabled(session.locksControls)
@@ -753,7 +753,7 @@ struct WatchPartyLobbyView: View {
     @ViewBuilder
     private func restartButton(_ room: WatchPartyRoom) -> some View {
         if room.selfCanManageRoom, session.hasUpgrades, room.bookmark != nil {
-            Button(.watchPartyNextRestart) { Task { await session.startPlayback(fromBeginning: true) } }
+            Button(.watchPartyNextRestart, systemImage: "arrow.counterclockwise") { Task { await session.startPlayback(fromBeginning: true) } }
                 .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                 .disabled(!session.canStartPlayback || session.locksControls || !isConnected)
                 .accessibilityIdentifier("watchParty.restart")
@@ -764,7 +764,7 @@ struct WatchPartyLobbyView: View {
     private func secondaryButton(_ room: WatchPartyRoom) -> some View {
         if room.phase == .lobby, room.selfCanManageRoom, room.selectionMode == .hostPick, room.selectedContentId != nil,
            case .start = primaryAction {
-            Button { openSheet(.select) } label: { Text(.watchPartyButtonChangeTitle) }
+            Button { openSheet(.select) } label: { Label(.watchPartyButtonChangeTitle, systemImage: "arrow.left.arrow.right") }
                 .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                 .disabled(session.locksControls)
                 .accessibilityIdentifier("watchParty.choose")
@@ -780,7 +780,7 @@ struct WatchPartyLobbyView: View {
                 .accessibilityIdentifier("watchParty.suggest")
         } else if room.phase == .playing, room.selfCanManageRoom, room.selectionMode == .hostPick {
             // A new selection starts for everyone at once.
-            Button { openSheet(.select) } label: { Text(.watchPartyButtonChooseSomethingElse) }
+            Button { openSheet(.select) } label: { Label(.watchPartyButtonChooseSomethingElse, systemImage: "arrow.left.arrow.right") }
                 .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                 .disabled(session.locksControls)
                 .accessibilityIdentifier("watchParty.choose")
@@ -895,8 +895,8 @@ struct WatchPartyLobbyView: View {
                 }
                 if session.hasUpgrades {
                     Menu {
-                        Button(.watchPartyNextHostOnly) { session.allowGuestControls(false) }
-                        Button(.watchPartyNextSharedControls) { session.allowGuestControls(true) }
+                        Button(.watchPartyNextHostOnly, systemImage: "person.fill") { session.allowGuestControls(false) }
+                        Button(.watchPartyNextSharedControls, systemImage: "person.2.fill") { session.allowGuestControls(true) }
                     } label: {
                         Label(.watchPartyNextControls, systemImage: "playpause")
                         Text(room.controlLabel)
@@ -1134,7 +1134,7 @@ private struct WatchPartySuggestionRow: View {
                     .foregroundStyle(Color.prairieSecondaryText)
                     .padding(.horizontal, 8)
             } else if canQueue {
-                Button(queuesSelection ? LocalizedStringResource.watchPartySuggestionQueue : .watchPartySuggestionPlay) { onQueue(suggestion) }
+                Button(queuesSelection ? LocalizedStringResource.watchPartySuggestionQueue : .watchPartySuggestionPlay, systemImage: queuesSelection ? "text.badge.plus" : "play.fill") { onQueue(suggestion) }
                     .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                     .fixedSize()
                     .accessibilityLabel(suggestion.queueAccessibilityLabel(queuesSelection: queuesSelection))
@@ -1483,12 +1483,12 @@ private struct WatchPartyHostControlsOverlay: View {
                 Text(.watchPartyOptionsTitle).font(.system(size: 38, weight: .semibold)).foregroundStyle(Color.prairieOnSurface)
                 if room.selfCanManageRoom {
                     if room.phase == .lobby, session.capabilities?.selectionModeSwitch == true {
-                        row(.watchPartyOptionsWhoChooses,
+                        row(.watchPartyOptionsWhoChooses, systemImage: "hand.point.up.left",
                             value: room.selectionMode == .vote ? .watchPartyOptionsEveryoneVotes : .watchPartyOptionsHostChooses, id: .mode) {
                             Task { await session.setMode(room.selectionMode == .vote ? .hostPick : .vote) }
                         }
                     }
-                    row(.watchPartyOptionsPlaybackControls, value: room.controlLabel, id: .policy) {
+                    row(.watchPartyOptionsPlaybackControls, systemImage: "playpause", value: room.controlLabel, id: .policy) {
                         let policy = WatchPartyLobbyPolicy.toggledGuestPolicy(for: room)
                         if session.hasUpgrades {
                             session.allowGuestControls(policy == .guestPlayPause)
@@ -1497,17 +1497,17 @@ private struct WatchPartyHostControlsOverlay: View {
                         }
                     }
                     if session.hasUpgrades, room.selectionMode == .hostPick {
-                        row(.watchPartyNextAfter, value: room.autoAdvance ? .watchPartyNextAuto : .watchPartyNextWait, id: .advance) {
+                        row(.watchPartyNextAfter, systemImage: "forward.end", value: room.autoAdvance ? .watchPartyNextAuto : .watchPartyNextWait, id: .advance) {
                             session.setAutoAdvance(!room.autoAdvance)
                         }
                     }
                     if room.phase == .playing, session.capabilities?.stopPlayback == true {
-                        row(.watchPartyOptionsReturnToLobby, value: nil, id: .stop) { Task { await session.stopPlayback() }; dismiss() }
+                        row(.watchPartyOptionsReturnToLobby, systemImage: "arrow.uturn.backward", value: nil, id: .stop) { Task { await session.stopPlayback() }; dismiss() }
                     }
-                    row(.watchPartyOptionsEnd, value: nil, id: .end, destructive: true) { dismiss(); onEnd() }
+                    row(.watchPartyOptionsEnd, systemImage: "xmark.circle", value: nil, id: .end, destructive: true) { dismiss(); onEnd() }
                 }
-                row(.watchPartyOptionsLeave, value: nil, id: .leave, destructive: true) { dismiss(); session.leaveRoom() }
-                row(.watchPartyOptionsClose, value: nil, id: .close, action: dismiss)
+                row(.watchPartyOptionsLeave, systemImage: "rectangle.portrait.and.arrow.forward", value: nil, id: .leave, destructive: true) { dismiss(); session.leaveRoom() }
+                row(.watchPartyOptionsClose, systemImage: "xmark", value: nil, id: .close, action: dismiss)
             }
             .padding(48)
             .frame(width: 900)
@@ -1526,9 +1526,10 @@ private struct WatchPartyHostControlsOverlay: View {
         .onAppear { focused = .close }
     }
 
-    private func row(_ title: LocalizedStringResource, value: LocalizedStringResource?, id: Row, destructive: Bool = false, action: @escaping () -> Void) -> some View {
+    private func row(_ title: LocalizedStringResource, systemImage: String, value: LocalizedStringResource?, id: Row, destructive: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack {
+            HStack(spacing: 16) {
+                Image(systemName: systemImage).font(.system(size: 24, weight: .medium)).frame(width: 36)
                 Text(title).font(.system(size: 26, weight: .medium))
                 Spacer()
                 if let value { Text(value).font(.system(size: 24)).opacity(0.7) }

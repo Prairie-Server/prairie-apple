@@ -120,7 +120,7 @@ struct ProfileAllowances: View {
                 if let error {
                     Section {
                         Text(verbatim: error)
-                        Button(.commonRetry) { Task { await load() } }
+                        Button(.commonRetry, systemImage: "arrow.clockwise") { Task { await load() } }
                             .focused($focusedRow, equals: .retry)
                     }
                 }
@@ -133,7 +133,7 @@ struct ProfileAllowances: View {
                         remove(.title, id: item.id, name: item.title) { titleLabel(item) }
                     }
                     if let nextCursor {
-                        Button(.webProfilesAllowedTitlesShowMore) { Task { await load(cursor: nextCursor) } }
+                        Button(.webProfilesAllowedTitlesShowMore, systemImage: "chevron.down") { Task { await load(cursor: nextCursor) } }
                     }
                 } header: { Text(.webProfilesAllowedTitlesHeading) }
                 if !personal.isEmpty || !server.isEmpty {
@@ -166,7 +166,7 @@ struct ProfileAllowances: View {
     }
 
     private var doneButton: some View {
-        Button(.commonDone) { if !saving { dismiss() } }
+        Button(.commonDone, systemImage: "checkmark") { if !saving { dismiss() } }
             .disabled(saving)
     }
 

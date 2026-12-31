@@ -157,7 +157,7 @@ private struct ProfileSwitcherSheet: View {
         if viewModel.profiles.isEmpty, let error = viewModel.error {
             VStack(alignment: .leading, spacing: 8) {
                 Text(error.message).foregroundStyle(Color.prairieSecondaryText)
-                Button(.profilesAccessRetry) { Task { await viewModel.loadProfiles() } }
+                Button(.profilesAccessRetry, systemImage: "arrow.clockwise") { Task { await viewModel.loadProfiles() } }
             }
         } else if viewModel.profiles.isEmpty {
             ProgressView().frame(maxWidth: .infinity)

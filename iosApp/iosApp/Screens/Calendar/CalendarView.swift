@@ -390,7 +390,7 @@ struct CalendarView: View {
                         viewModel.select(filter: filter)
                     } label: {
                         // Fill the fixed width so iOS 26 glass pills match.
-                        Text(filter.displayLabel)
+                        Label(filter.displayLabel, systemImage: filter.toolbarIcon)
                             .frame(maxWidth: .infinity)
                     }
                     .prairiePrimaryButton()

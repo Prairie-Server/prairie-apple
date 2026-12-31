@@ -19,21 +19,21 @@ struct TVDiagnosticsConsentScreen: View {
                     .font(.system(size: 24))
                     .foregroundStyle(Color.prairieSecondaryText)
 
-                Button(.commonCancel, action: dismiss.callAsFunction)
+                Button(.commonCancel, systemImage: "xmark", action: dismiss.callAsFunction)
                     .buttonStyle(TVSettingsPaneRowStyle())
                     .focused($focusedAction, equals: .cancel)
 
-                Button(.diagnosticsCrashReportsAsk) { select(.ask) }
+                Button(.diagnosticsCrashReportsAsk, systemImage: "questionmark.circle") { select(.ask) }
                     .buttonStyle(TVSettingsPaneRowStyle())
                     .focused($focusedAction, equals: .ask)
 
                 if model.allowsAlwaysSend {
-                    Button(.diagnosticsCrashReportsAlways) { proposedMode = .always }
+                    Button(.diagnosticsCrashReportsAlways, systemImage: "paperplane") { proposedMode = .always }
                         .buttonStyle(TVSettingsPaneRowStyle())
                         .focused($focusedAction, equals: .always)
                 }
 
-                Button(.diagnosticsCrashReportsNever) { proposedMode = .never }
+                Button(.diagnosticsCrashReportsNever, systemImage: "nosign") { proposedMode = .never }
                     .buttonStyle(TVSettingsPaneRowStyle(isDestructive: true))
                     .focused($focusedAction, equals: .never)
             }
@@ -45,6 +45,7 @@ struct TVDiagnosticsConsentScreen: View {
                     title: .diagnosticsAlwaysSendConfirmTitle,
                     message: .diagnosticsAlwaysSendSettingsMessageTv,
                     confirmTitle: .diagnosticsAlwaysSendConfirm,
+                    confirmSymbol: "paperplane.fill",
                     cancel: cancelConfirmation,
                     confirm: { confirm(.always) }
                 )
@@ -55,6 +56,7 @@ struct TVDiagnosticsConsentScreen: View {
                         ? LocalizedStringResource.diagnosticsTurnOffHostedMessageTv
                         : .diagnosticsTurnOffSelfHostedMessageTv,
                     confirmTitle: .diagnosticsTurnOffConfirm,
+                    confirmSymbol: "nosign",
                     cancel: cancelConfirmation,
                     confirm: { confirm(.never) }
                 )

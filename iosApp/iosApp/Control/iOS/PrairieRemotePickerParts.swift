@@ -434,7 +434,7 @@ struct PrairieRemoteGroupEditor: View {
             .navigationTitle(Text(.remoteDevicesSave))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(.commonCancel) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(.commonCancel, systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(.commonSave) {
                         devices.perform("save_group", targets: rooms, name: name, groupId: draft.groupId)

@@ -49,7 +49,7 @@ struct AccountsSettingsView: View {
                 // Not `.destructive`: that removes the row at once, and it
                 // would stay gone after Cancel in the confirmation.
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    Button(.settingsAccountsSignOut) { signOut(account) }
+                    Button(.settingsAccountsSignOut, systemImage: "rectangle.portrait.and.arrow.forward") { signOut(account) }
                         .tint(.red)
                 }
                 .contextMenu {
@@ -216,11 +216,11 @@ private struct AccountDetailView: View {
 
                 Section {
                     if account.needsSignIn {
-                        Button(.accountSignInAgain) {
+                        Button(.accountSignInAgain, systemImage: "person.crop.circle") {
                             router.beginSignIn(onServer: serverId, renewing: localAccountId)
                         }
                     }
-                    Button(.commonSignOut, role: .destructive) {
+                    Button(.commonSignOut, systemImage: "rectangle.portrait.and.arrow.forward", role: .destructive) {
                         Task { await router.confirmSignOut(account: localAccountId, onServer: serverId, originScene: originScene) }
                     }
                 } footer: {

@@ -70,7 +70,7 @@ struct ConnectServerListView: View {
             Button {
                 Task { await viewModel.startScan(includeDeep: true) }
             } label: {
-                Text(viewModel.isScanning ? "Scanning…" : "Scan again")
+                Label(viewModel.isScanning ? "Scanning…" : "Scan again", systemImage: "arrow.clockwise")
             }
             .buttonStyle(AuroraPrimaryButtonStyle(isLoading: viewModel.isScanning))
             .disabled(viewModel.isScanning || viewModel.isConnecting)
@@ -78,7 +78,7 @@ struct ConnectServerListView: View {
             Button {
                 router.navigate(to: .serverSetup)
             } label: {
-                Text("Add manually")
+                Label("Add manually", systemImage: "plus")
             }
             .buttonStyle(AuroraGhostButtonStyle())
             .disabled(viewModel.isConnecting)

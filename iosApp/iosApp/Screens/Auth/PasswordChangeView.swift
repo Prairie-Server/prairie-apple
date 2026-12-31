@@ -99,7 +99,7 @@ struct PasswordChangeView: View {
             }
 
             Button(action: save) {
-                Text(model.isBusy ? LocalizedStringResource.signInPasswordChangeSaving : .signInPasswordChangeSave)
+                Label(model.isBusy ? LocalizedStringResource.signInPasswordChangeSaving : .signInPasswordChangeSave, systemImage: "checkmark")
             }
             .buttonStyle(.marquee(.primary, isLoading: model.isBusy))
             .keyboardShortcut(.defaultAction)
@@ -125,7 +125,7 @@ struct PasswordChangeView: View {
             Button {
                 Task { await model.retryRefresh(router: router) }
             } label: {
-                Text(retrying ? LocalizedStringResource.signInPasswordChangeTryingAgain : .commonTryAgain)
+                Label(retrying ? LocalizedStringResource.signInPasswordChangeTryingAgain : .commonTryAgain, systemImage: "arrow.clockwise")
             }
             .buttonStyle(.marquee(.primary, isLoading: retrying))
             .disabled(retrying)
@@ -148,7 +148,7 @@ struct PasswordChangeView: View {
             Button {
                 Task { await model.confirmChange(router: router) }
             } label: {
-                Text(checking ? LocalizedStringResource.signInPasswordChangeChecking : .commonTryAgain)
+                Label(checking ? LocalizedStringResource.signInPasswordChangeChecking : .commonTryAgain, systemImage: "arrow.clockwise")
             }
             .buttonStyle(.marquee(.primary, isLoading: checking))
             .disabled(checking)
@@ -161,7 +161,7 @@ struct PasswordChangeView: View {
     }
 
     private var signOutButton: some View {
-        Button(.commonSignOut) { router.signOutAndReset() }
+        Button(.commonSignOut, systemImage: "rectangle.portrait.and.arrow.forward") { router.signOutAndReset() }
             .buttonStyle(.marqueePlain)
             .disabled(model.isBusy)
             .accessibilityIdentifier("passwordChange.signOut")

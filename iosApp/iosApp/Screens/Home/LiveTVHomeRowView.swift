@@ -118,6 +118,7 @@ struct LiveTVHomeRowView: View {
                 #endif
             }
             .frame(width: width)
+            .accessibilityElement(children: .combine)
         }
         #if os(tvOS)
         .buttonStyle(.prairieFlat)

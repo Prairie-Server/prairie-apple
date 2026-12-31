@@ -21,7 +21,12 @@ struct MacIntroSkipPill: View {
                     .padding(.trailing, 12)
                     .accessibilityHidden(true)
             }
-            MacPlayerPillButton(title: pill.actionTitle, pill: pill.countdown, action: action)
+            MacPlayerPillButton(
+                title: pill.actionTitle,
+                systemImage: pill.kind == .skip ? "forward.end.fill" : "arrow.counterclockwise",
+                pill: pill.countdown,
+                action: action
+            )
                 .accessibilityLabel(pill.accessibilityLabel)
         }
     }
@@ -33,6 +38,7 @@ struct MacIntroSkipPill: View {
 /// the same capsule with no fill.
 struct MacPlayerPillButton: View {
     let title: String
+    let systemImage: String
     let pill: (any PlayerTimedPill)?
     let action: () -> Void
 
@@ -40,7 +46,7 @@ struct MacPlayerPillButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
+            Label(title, systemImage: systemImage)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 20)

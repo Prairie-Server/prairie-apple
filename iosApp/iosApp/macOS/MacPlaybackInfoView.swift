@@ -20,7 +20,7 @@ struct MacPlaybackInfoView: View {
         // Once the popover takes key focus (selecting a value), the player's
         // keys no longer reach it; ⌘I still closes it from here.
         .background {
-            Button("Close Playback Info") { dismiss() }
+            Button("Close Playback Info", systemImage: "xmark") { dismiss() }
                 .keyboardShortcut("i", modifiers: .command)
                 .hidden()
         }

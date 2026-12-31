@@ -199,10 +199,10 @@ struct DownloadsSettingsView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button(.commonCancel) { showStorageLimits = false }
+                            Button(.commonCancel, systemImage: "xmark") { showStorageLimits = false }
                         }
                         ToolbarItem(placement: .confirmationAction) {
-                            Button(.commonDone) {
+                            Button(.commonDone, systemImage: "checkmark") {
                                 settings.deviceStorageGB = pendingStorageLimit
                                 showStorageLimits = false
                             }
@@ -288,7 +288,7 @@ struct DownloadsSettingsView: View {
                         Button(role: .destructive) {
                             pendingOtherRemoval = group
                         } label: {
-                            Text(.downloadsSettingsRemove)
+                            Label(.downloadsSettingsRemove, systemImage: "trash")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Color.prairieSettingsDanger)
                                 .padding(.horizontal, 10)

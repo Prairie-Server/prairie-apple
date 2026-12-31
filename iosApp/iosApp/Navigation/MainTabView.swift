@@ -988,7 +988,7 @@ struct MainTabView: View {
             canGoBack: !router.path.isEmpty,
             isPlayerOnScreen: router.isPlayerOnScreen,
             destinationGroups: macSidebarSectionList.map { section in
-                section.items.map { MacShellActions.Destination(id: $0.id, title: $0.title) }
+                section.items.map { MacShellActions.Destination(id: $0.id, title: $0.title, systemImage: $0.icon) }
             },
             goBack: { router.goBack() },
             select: { selectSidebarDestination($0) }

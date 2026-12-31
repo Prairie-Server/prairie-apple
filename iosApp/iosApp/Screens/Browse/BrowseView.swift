@@ -141,7 +141,7 @@ struct BrowseView: View {
                     icon: "line.3.horizontal.decrease.circle",
                     title: AppLanguage.string(.libraryNoItemsMatchFilters, locale: locale)
                 )
-                Button(.libraryClearFilters) {
+                Button(.libraryClearFilters, systemImage: "xmark") {
                     Task { await viewModel.clearFilters() }
                 }
                 .prairiePrimaryButton()
@@ -442,7 +442,11 @@ struct BrowseSortMenuItems: View {
                         Image(systemName: viewModel.filterState.effectiveOrder == .asc ? "arrow.up" : "arrow.down")
                     }
                 } else {
-                    Text(key.label)
+                    Label {
+                        Text(key.label)
+                    } icon: {
+                        Image(systemName: "arrow.up.arrow.down")
+                    }
                 }
             }
         }
@@ -527,6 +531,7 @@ struct LibraryPageTabSelector: View {
                         )
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
             }
         }
         .padding(.horizontal, PrairieTheme.padding)
@@ -809,7 +814,7 @@ struct LibraryRecommendedView: View {
             Text(.libraryErrorSomeShelves)
                 .font(.prairieCaption)
                 .foregroundStyle(Color.prairieSecondaryText)
-            Button(.commonRetry) { Task { await viewModel.loadSections(libraryId: libraryId, mediaScope: mediaScope) } }
+            Button(.commonRetry, systemImage: "arrow.clockwise") { Task { await viewModel.loadSections(libraryId: libraryId, mediaScope: mediaScope) } }
         }
         .padding(PrairieTheme.padding)
     }

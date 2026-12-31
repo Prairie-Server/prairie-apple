@@ -18,19 +18,19 @@ struct TVDiagnosticsDestinationScreen: View {
                     .font(.title2)
                     .foregroundStyle(Color.prairieSecondaryText)
 
-                Button(.diagnosticsDestinationHosted) {
+                Button(.diagnosticsDestinationHosted, systemImage: "cloud") {
                     select(.hosted)
                 }
                 .buttonStyle(TVSettingsPaneRowStyle())
                 .focused($focusedDestination, equals: .hosted)
 
-                Button(.diagnosticsDestinationMyServer) {
+                Button(.diagnosticsDestinationMyServer, systemImage: "server.rack") {
                     select(.selfHosted)
                 }
                 .buttonStyle(TVSettingsPaneRowStyle())
                 .focused($focusedDestination, equals: .selfHosted)
 
-                Button(.commonCancel, action: dismiss.callAsFunction)
+                Button(.commonCancel, systemImage: "xmark", action: dismiss.callAsFunction)
                     .buttonStyle(TVSettingsPaneRowStyle())
             }
             .frame(maxWidth: 950, alignment: .leading)

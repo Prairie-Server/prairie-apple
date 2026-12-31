@@ -115,10 +115,11 @@ struct LiveTVOnNowView: View {
                 ? Text(.tvPlayerNothingPlayingBody) : Text(.tvChannelWatch(channel.displayName)))
             .contextMenu {
                 if let block = card.block {
-                    Button(.tvMenuDetails) { onDetails(channel, block) }
+                    Button(.tvMenuDetails, systemImage: "info.circle") { onDetails(channel, block) }
                 }
                 Button { toggleFavorite(channel) } label: {
-                    Text(channel.favorite ? LocalizedStringResource.tvMenuRemoveFavorite : .tvMenuAddFavorite)
+                    Label(channel.favorite ? LocalizedStringResource.tvMenuRemoveFavorite : .tvMenuAddFavorite,
+                          systemImage: channel.favorite ? "star.slash" : "star")
                 }
             }
 
@@ -365,7 +366,7 @@ struct LiveTVOnNowCardView: View {
                 Button {
                     onDetails(card.channel, block)
                 } label: {
-                    Text(.tvOnNowDetails)
+                    Label(.tvOnNowDetails, systemImage: "info.circle")
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 16)
                         .frame(minHeight: 40)

@@ -174,7 +174,7 @@ struct TVServerSetupView: View {
                 .focused($focusedField, equals: .enterAddress)
 
                 if canReturnToPicker {
-                    Button(.signInBackToProfiles) { returnToPicker() }
+                    Button(.signInBackToProfiles, systemImage: "person.crop.circle") { returnToPicker() }
                         .buttonStyle(.marquee(.plain, fullWidth: false))
                         .focused($focusedField, equals: .backToProfiles)
                 }
@@ -275,13 +275,13 @@ struct TVServerSetupView: View {
                 Button {
                     connect()
                 } label: {
-                    Text(viewModel.isLoading ? LocalizedStringResource.setupConnecting : .setupConnect)
+                    Label(viewModel.isLoading ? LocalizedStringResource.setupConnecting : .setupConnect, systemImage: "arrow.right")
                 }
                 .buttonStyle(.marquee(.primary, fullWidth: false, isLoading: viewModel.isLoading))
                 .focused($focusedField, equals: .connect)
 
                 Button(action: leaveManualEntry) {
-                    Text(viewModel.isLoading ? LocalizedStringResource.commonCancel : .commonBack)
+                    Label(viewModel.isLoading ? LocalizedStringResource.commonCancel : .commonBack, systemImage: viewModel.isLoading ? "xmark" : "chevron.backward")
                 }
                 .buttonStyle(.marquee(.plain, fullWidth: false))
                 .focused($focusedField, equals: .back)

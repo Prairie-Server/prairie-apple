@@ -138,7 +138,7 @@ private struct MacPlayerScreen: View {
             if let error = viewModel.error {
                 errorView(error)
                 if request?.watchPartyContext != nil {
-                    Button(.watchPartyTitle) { showsParty = true }
+                    Button(.watchPartyTitle, systemImage: "person.3") { showsParty = true }
                         .padding(28).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
             } else if let channelSession, channelSession.phase != .playing {

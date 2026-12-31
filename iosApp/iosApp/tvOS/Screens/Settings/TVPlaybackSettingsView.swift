@@ -359,7 +359,7 @@ struct TVPlaybackSettingsPane: View {
             Task { await viewModel.acknowledgeRejectedPlaybackChange() }
         } label: {
             HStack(spacing: 16) {
-                Text(.settingsPlaybackRejectedOk)
+                Label(.settingsPlaybackRejectedOk, systemImage: "checkmark")
                     .font(.system(size: 25, weight: .medium))
                 Spacer(minLength: 0)
             }
@@ -632,7 +632,7 @@ struct TVPlaybackAdvancedOverlay: View {
                         .disabled(viewModel.deinterlaceMode == .software)
 
                         Button(action: dismiss) {
-                            Text(.commonDone)
+                            Label(.commonDone, systemImage: "checkmark")
                                 .font(.system(size: 24, weight: .semibold))
                                 .frame(maxWidth: .infinity, alignment: .center)
                         }

@@ -57,7 +57,7 @@ struct ChangeAccountView: View {
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     // Not `.destructive`: that removes the row at once, and it
                     // would stay gone after Cancel in the confirmation.
-                    Button(.settingsAccountsSignOut) { signOut(row) }
+                    Button(.settingsAccountsSignOut, systemImage: "rectangle.portrait.and.arrow.forward") { signOut(row) }
                         .tint(.red)
                 }
                 .contextMenu {
