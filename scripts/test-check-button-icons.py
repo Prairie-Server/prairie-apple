@@ -149,6 +149,14 @@ class DartTest(unittest.TestCase):
             names(check.Dart, "TextButton.icon(onPressed: a, icon: Icon(Icons.save), label: Text('Save'))"), []
         )
 
+    def test_keypad_key(self):
+        key = (
+            "class %s extends StatelessWidget { final VoidCallback onPressed;"
+            " Widget build(c) => TextButton(onPressed: onPressed, child: Text(character)); }"
+        )
+        self.assertEqual(names(check.Dart, key % "_KeypadButton"), [])
+        self.assertNotEqual(names(check.Dart, key % "_SaveButton"), [])
+
     def test_null_icon(self):
         self.assertEqual(
             names(check.Dart, "TextButton.icon(onPressed: a, icon: null, label: Text('Save'))"), ["TextButton.icon"]

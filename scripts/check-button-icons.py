@@ -484,6 +484,7 @@ def scan(lang, sources):
     wrapper = re.compile(r"(?<![\w.])(" + "|".join(sorted(defs, key=len, reverse=True)) + r")\s*(?=[({])") if defs else None
     for path, src in masked.items():
         spans = exempt_regions(lang, src)
+        spans += [(at, end) for name, options in defs.items() if KEYPAD.match(name) for p, _, at, end in options if p == path]
         declared = {m.start(1) for m in lang.definition.finditer(src)}
         # Callers of these supply the icon, so inside them it may be optional.
         optional = [(at, end) for options in defs.values() for p, kind, at, end in options if p == path and kind == "caller"]
