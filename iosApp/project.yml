@@ -562,9 +562,9 @@ targets:
         SKIP_INSTALL: "YES"
         ENABLE_TESTABILITY: "YES"
         CODE_SIGNING_ALLOWED: "NO"
-        # GHA macos-15 runners are still on macOS 15.x; keep this CI-only
-        # target runnable there even though the app ships with macOS 26 SDK.
-        MACOSX_DEPLOYMENT_TARGET: "15.0"
+        # PrairieDirect needs macOS 26, the same as the app, so this CI-only
+        # target has to run on a macOS 26 runner.
+        MACOSX_DEPLOYMENT_TARGET: "26.0"
         DYLIB_INSTALL_NAME_BASE: "@rpath"
         LD_RUNPATH_SEARCH_PATHS: ["@executable_path/../Frameworks", "@loader_path/Frameworks"]
 
@@ -704,7 +704,7 @@ targets:
         SDKROOT: macosx
         SUPPORTED_PLATFORMS: macosx
         CODE_SIGNING_ALLOWED: "NO"
-        MACOSX_DEPLOYMENT_TARGET: "15.0"
+        MACOSX_DEPLOYMENT_TARGET: "26.0"
 
   # The Mac room and player use the same synchronization suite as iOS and tvOS.
   PrairieMacTests:
