@@ -124,7 +124,7 @@ final class NetworkingGateBoostTests: XCTestCase {
         XCTAssertEqual(CacheKey.itemWatchDetail("w"), "item:w:watchDetail")
         XCTAssertEqual(CacheKey.itemUserState("w"), "item:w:userState")
         XCTAssertEqual(CacheKey.librarySections(3), "library:3:sections")
-        XCTAssertEqual(CacheKey.collectionItems("c1"), "collection:c1:items")
+        XCTAssertEqual(CacheKey.catalogCollectionItems("c1"), "collection:c1:catalog:v2")
         XCTAssertEqual(CacheKey.similar("m1"), "item:m1:similar")
         XCTAssertEqual(CacheKey.adminStats, "admin:stats")
         XCTAssertEqual(CacheKey.collections, "collections:list")

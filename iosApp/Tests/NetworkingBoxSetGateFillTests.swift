@@ -86,14 +86,14 @@ final class NetworkingBoxSetGateFillTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(boxSet(played: 9, count: 3).watchedProgress), 1, accuracy: 0.0001,
                        "progress never runs past the whole set")
 
-        XCTAssertEqual(boxSet(played: 2, count: 3).cardCaption, "2 / 3 watched")
-        XCTAssertEqual(boxSet(played: 0).cardCaption, "2001 – 2004")
-        XCTAssertEqual(boxSet(played: 0, count: 1, first: nil, last: nil).cardCaption, "1 film")
+        XCTAssertEqual(boxSet(played: 2, count: 3).cardCaption(), "2 / 3 watched")
+        XCTAssertEqual(boxSet(played: 0).cardCaption(), "2001 – 2004")
+        XCTAssertEqual(boxSet(played: 0, count: 1, first: nil, last: nil).cardCaption(), "1 film")
 
-        XCTAssertEqual(boxSet(played: 0, first: nil, last: nil).accessibilityLabel,
-                       "Trilogy, Box set of 3 films")
-        XCTAssertEqual(boxSet(played: 1).accessibilityLabel,
-                       "Trilogy, Box set of 3 films, 2001 – 2004, 1 of 3 watched")
+        XCTAssertEqual(boxSet(played: 0, first: nil, last: nil).accessibilityLabel(),
+                       "Trilogy, Box set, 3 films")
+        XCTAssertEqual(boxSet(played: 1).accessibilityLabel(),
+                       "Trilogy, Box set, 3 films, 2001 – 2004, 1 of 3 watched")
     }
 
     private func item(_ id: String, played: Bool) -> BrowseItem {
@@ -264,7 +264,7 @@ final class NetworkingBoxSetGateFillTests: XCTestCase {
         XCTAssertEqual(request.query["q"], "potter")
         XCTAssertEqual(request.query["limit"], "6")
         XCTAssertEqual(sets.map(\.id), ["1241"])
-        XCTAssertEqual(sets.first?.cardCaption, "3 / 8 watched")
+        XCTAssertEqual(sets.first?.cardCaption(), "3 / 8 watched")
     }
 
     // MARK: - Catalog list page and section queries
@@ -377,15 +377,15 @@ final class NetworkingBoxSetGateFillTests: XCTestCase {
         XCTAssertFalse(setting.loop)
         XCTAssertEqual(setting, ThemeMusicSetting(effective: EffectiveSettingValuesResponse(settings: [], revision: 1)))
 
-        XCTAssertTrue(ThemeMusicPreferences.writeFailureMessage(
-            for: SettingsAPIError.transport(description: "offline")).contains("connection"))
-        XCTAssertEqual(ThemeMusicPreferences.writeFailureMessage(for: SettingsAPIError.serverUpgradeRequired),
+        XCTAssertTrue(AppLanguage.string(ThemeMusicPreferences.writeFailureMessage(
+            for: SettingsAPIError.transport(description: "offline"))).contains("connection"))
+        XCTAssertEqual(AppLanguage.string(ThemeMusicPreferences.writeFailureMessage(for: SettingsAPIError.serverUpgradeRequired)),
                        "This server can't save the theme music setting.")
-        XCTAssertEqual(ThemeMusicPreferences.writeFailureMessage(
-            for: SettingsAPIError.unknownSetting(key: "ui.theme_music_loop")),
+        XCTAssertEqual(AppLanguage.string(ThemeMusicPreferences.writeFailureMessage(
+            for: SettingsAPIError.unknownSetting(key: "ui.theme_music_loop"))),
                        "This server can't save the theme music setting.")
-        XCTAssertEqual(ThemeMusicPreferences.writeFailureMessage(
-            for: SettingsAPIError.server(status: 500, code: nil, message: nil)),
+        XCTAssertEqual(AppLanguage.string(ThemeMusicPreferences.writeFailureMessage(
+            for: SettingsAPIError.server(status: 500, code: nil, message: nil))),
                        "The server didn't save the theme music setting. Try again.")
     }
 

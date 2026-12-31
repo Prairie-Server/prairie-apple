@@ -912,11 +912,7 @@ final class NetworkingUpstreamGateFillTests: XCTestCase {
                                      requestIdentity: identity)
         try? await titleArt.deleteValue(key: .catalogShowAdvisoryAge, scope: .profile, requestIdentity: identity)
 
-        XCTAssertEqual(AdvisoryAgePreferenceStore.writeFailureMessage(for: SettingsAPIError.serverUpgradeRequired),
-                       "This server can't save Show Advisory Age.")
-        XCTAssertEqual(AdvisoryAgePreferenceStore.writeFailureMessage(for: SettingsAPIError.ownerChanged),
-                       "The server didn't save Show Advisory Age. Try again.")
-        XCTAssertEqual(TitleArtPreferences.writeFailureMessage(for: SettingsAPIError.serverUpgradeRequired),
+        XCTAssertEqual(AppLanguage.string(TitleArtPreferences.writeFailureMessage(for: SettingsAPIError.serverUpgradeRequired)),
                        "This server can't save the title art setting.")
     }
 

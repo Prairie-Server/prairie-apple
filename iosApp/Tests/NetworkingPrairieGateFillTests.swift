@@ -363,7 +363,7 @@ final class NetworkingPrairieGateFillTests: XCTestCase {
     func testRequestMediaTypeIdAndCacheKeyCatalogFilters() {
         XCTAssertEqual(RequestMediaType.movie.id, RequestMediaType.movie)
         XCTAssertEqual(RequestMediaType.series.id, RequestMediaType.series)
-        XCTAssertEqual(RequestMediaType.movie.displayName, "Movie")
+        XCTAssertEqual(AppLanguage.string(RequestMediaType.movie.displayName), "Movie")
         _ = CacheKey.catalogFilters(libraryId: 7, includeTechnical: true)
         _ = CacheKey.catalogFilters(libraryId: nil, includeTechnical: false)
         _ = AppUpdateChecker.displayVersionString()
