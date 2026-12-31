@@ -29,7 +29,7 @@ struct TVIntroSkipPill: View {
                     .accessibilityHidden(true)
             }
             Button(action: action) {
-                Text(pill.actionTitle)
+                Label(pill.actionTitle, systemImage: pill.kind == .undo ? "arrow.uturn.backward" : "forward.end")
             }
             .buttonStyle(TVPlayerPillButtonStyle(pill: pill.countdown, isSelectTarget: isSelectTarget))
             .accessibilityLabel(pill.accessibilityLabel)

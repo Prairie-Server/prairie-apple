@@ -185,6 +185,7 @@ struct FilterView: View {
                 .background(Capsule().fill(isOn ? Color.prairieOnSurface : Color.clear))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     // MARK: - Preserve

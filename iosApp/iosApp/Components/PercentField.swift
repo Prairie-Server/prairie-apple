@@ -50,10 +50,11 @@ struct PercentField: View {
                     if focused {
                         ToolbarItemGroup(placement: .keyboard) {
                             Spacer()
-                            Button("Done") {
+                            Button("Done", systemImage: "checkmark") {
                                 commit()
                                 focused = false
                             }
+                                .labelStyle(.titleAndIcon)
                         }
                     }
                 }

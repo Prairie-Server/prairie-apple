@@ -924,7 +924,7 @@ struct SeriesDetailContent<BelowOverview: View>: View {
                     if let hierarchyError {
                         HStack {
                             Text(hierarchyError)
-                            Button(.commonRetry) {
+                            Button(.commonRetry, systemImage: "arrow.clockwise") {
                                 pendingEpisodePlayRequest = nil
                                 hierarchyRetryTask?.cancel()
                                 hierarchyRetryTask = Task { await onRetryHierarchy() }

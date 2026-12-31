@@ -21,13 +21,13 @@ struct MobileBufferingQualityPill: View {
         PlayerBufferingPillCard(pill: pill, title: title) {
             HStack(spacing: PrairieTheme.smallPadding) {
                 Button(action: onPrimary) {
-                    label(pill.kind.primaryAction)
+                    label(pill.kind.primaryAction, systemImage: pill.kind.primarySymbol)
                 }
                 .buttonStyle(MobilePlayerPillButtonStyle(pill: nil))
 
                 if let secondary = pill.kind.secondaryAction {
                     Button(action: onSecondary) {
-                        label(secondary)
+                        label(secondary, systemImage: BufferingQualityController.PillKind.keepSymbol)
                     }
                     .buttonStyle(MobilePlayerPillButtonStyle(pill: nil))
                 }
@@ -35,8 +35,8 @@ struct MobileBufferingQualityPill: View {
         }
     }
 
-    private func label(_ title: String) -> some View {
-        Text(title)
+    private func label(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(.white)
             .lineLimit(1)

@@ -172,7 +172,7 @@ struct CollectionPinActionBar: View {
                     .foregroundStyle(Color.prairieSecondaryText)
                     .lineLimit(2)
 
-                    Button(.commonRetry) {
+                    Button(.commonRetry, systemImage: "arrow.clockwise") {
                         Task { await model.load() }
                     }
                     .font(.caption.weight(.semibold))
@@ -283,7 +283,7 @@ struct CollectionPinActionBar: View {
                     .foregroundStyle(Color.prairieSecondaryText)
                     .lineLimit(2)
 
-                    Button(.commonRetry) {
+                    Button(.commonRetry, systemImage: "arrow.clockwise") {
                         Task { await model.load() }
                     }
                     .buttonStyle(.bordered)
@@ -328,7 +328,7 @@ struct IOSAddToCollectionSheet: View {
                             .onSubmit(createCollection)
                             .disabled(isFinishing || model.isCreating)
                         if !newCollectionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Button(.collectionsGroupCreate, action: createCollection)
+                            Button(.collectionsGroupCreate, systemImage: "plus", action: createCollection)
                                 .font(.subheadline.weight(.semibold))
                                 .disabled(isFinishing || model.isCreating || model.isUncertainCreation(name: newCollectionName))
                         }
@@ -352,14 +352,14 @@ struct IOSAddToCollectionSheet: View {
                             }
                             if needsRetry {
                                 HStack(spacing: 16) {
-                                    Button(.commonRetry) {
+                                    Button(.commonRetry, systemImage: "arrow.clockwise") {
                                         Task { await model.load() }
                                     }
                                     .font(.subheadline.weight(.semibold))
                                     .disabled(isFinishing || model.hasPendingMutations || model.isLoading)
 
                                     if model.hasReconciledUncertainCreation {
-                                        Button(.commonCancel) {
+                                        Button(.commonCancel, systemImage: "xmark") {
                                             model.abandonUncertainCreations()
                                         }
                                         .font(.subheadline)
@@ -387,7 +387,7 @@ struct IOSAddToCollectionSheet: View {
                                     .font(.subheadline)
                                     .foregroundStyle(Color.prairieSecondaryText)
                             } else {
-                                Button(.commonRetry) {
+                                Button(.commonRetry, systemImage: "arrow.clockwise") {
                                     Task { await model.load() }
                                 }
                                 .disabled(isFinishing || model.hasPendingMutations || model.isLoading)
@@ -452,7 +452,7 @@ struct IOSAddToCollectionSheet: View {
                                 .accessibilityAddTraits(!isUnconfirmed && entry.containsItem == true ? [.isSelected] : [])
                             }
                             if !model.hasLoaded && !model.isLoading && model.errorMessage == nil {
-                                Button(.commonRetry) {
+                                Button(.commonRetry, systemImage: "arrow.clockwise") {
                                     Task { await model.load() }
                                 }
                                 .disabled(isFinishing || model.hasPendingMutations)
@@ -487,7 +487,7 @@ struct IOSAddToCollectionSheet: View {
                             ProgressView()
                                 .controlSize(.small)
                         } else {
-                            Text(.commonDone)
+                            Label(.commonDone, systemImage: "checkmark")
                         }
                     }
                     .disabled(isFinishing)

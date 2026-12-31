@@ -235,7 +235,7 @@ struct CreateProfileView: View {
                 )
             }
 
-            Button(.newProfileCreate) {
+            Button(.newProfileCreate, systemImage: "person.badge.plus") {
                 guard !isLoading else { return }
                 Task { await createProfile() }
             }
@@ -342,7 +342,7 @@ struct CreateProfileView: View {
                             .tint(.prairieSwitchOn)
                         }
 
-                        Button(.newProfileCreate) {
+                        Button(.newProfileCreate, systemImage: "person.badge.plus") {
                             Task { await createProfile() }
                         }
                         .prairiePrimaryButton(isLoading: isLoading)
@@ -484,6 +484,9 @@ struct CreateProfileView: View {
                                 if isRetryingLibraries {
                                     ProgressView()
                                         .controlSize(.small)
+                                } else {
+                                    Image(systemName: "arrow.clockwise")
+                                        .accessibilityHidden(true)
                                 }
                                 Text(.profilesAccessRetry)
                             }

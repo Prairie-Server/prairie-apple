@@ -319,7 +319,7 @@ struct PrairieControlRemoteView: View {
                 controller.cancelReconnect()
                 dismiss()
             } label: {
-                Text(.remoteReconnectStop)
+                Label(.remoteReconnectStop, systemImage: "stop.fill")
                     .font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.bordered)

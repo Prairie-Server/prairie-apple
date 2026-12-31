@@ -70,25 +70,25 @@ struct TVDiagnosticsPromptScreen: View {
 
     private var actionButtons: some View {
         HStack(spacing: 18) {
-            Button(.diagnosticsPromptDontSendButton, action: model.declinePrompt)
+            Button(.diagnosticsPromptDontSendButton, systemImage: "nosign", action: model.declinePrompt)
                 .buttonStyle(TVSettingsPaneRowStyle())
                 .focused($focusedAction, equals: .dontSend)
 
-            Button(isReviewing ? LocalizedStringResource.commonBack : .diagnosticsPromptViewReport) {
+            Button(isReviewing ? LocalizedStringResource.commonBack : .diagnosticsPromptViewReport, systemImage: isReviewing ? "chevron.backward" : "doc.text") {
                 isReviewing.toggle()
                 focusedAction = .dontSend
             }
             .buttonStyle(TVSettingsPaneRowStyle())
             .focused($focusedAction, equals: .review)
 
-            Button(.diagnosticsConsentConfirm) {
+            Button(.diagnosticsConsentConfirm, systemImage: "paperplane") {
                 Task { await model.sendPrompt(always: false) }
             }
             .buttonStyle(TVSettingsPaneRowStyle())
             .focused($focusedAction, equals: .send)
 
             if model.allowsAlwaysSend {
-                Button(.diagnosticsAlwaysSendConfirm) {
+                Button(.diagnosticsAlwaysSendConfirm, systemImage: "paperplane") {
                     showAlwaysConfirmation = true
                 }
                 .buttonStyle(TVSettingsPaneRowStyle())

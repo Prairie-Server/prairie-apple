@@ -259,6 +259,16 @@ extension BufferingQualityController.PillKind {
         }
     }
 
+    var primarySymbol: String {
+        switch self {
+        case .prompt: return "arrow.down"
+        case .undo: return "arrow.uturn.backward"
+        }
+    }
+
+    /// The **Keep quality** button's symbol.
+    static let keepSymbol = "checkmark"
+
     var tone: PlayerNoticeTone {
         switch self {
         case .prompt: return .warning

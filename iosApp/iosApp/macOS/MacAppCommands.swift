@@ -9,6 +9,7 @@ struct MacShellActions {
     struct Destination: Identifiable {
         let id: MainTabDestinationID
         let title: String
+        let systemImage: String
     }
 
     /// A page is pushed over the sidebar destination.
@@ -45,11 +46,11 @@ struct MacAppCommands: Commands {
         CommandGroup(after: .sidebar) {
             Divider()
 
-            Button(title(.commonBack)) { shell?.goBack() }
+            Button(title(.commonBack), systemImage: "chevron.backward") { shell?.goBack() }
                 .keyboardShortcut("[", modifiers: .command)
                 .disabled(shell?.canGoBack != true)
 
-            Button(title(.menuMacSearch)) { shell?.select(.app(.search)) }
+            Button(title(.menuMacSearch), systemImage: "magnifyingglass") { shell?.select(.app(.search)) }
                 .keyboardShortcut("k", modifiers: .command)
                 .disabled(!canLeavePage)
 
@@ -100,7 +101,7 @@ struct MacAppCommands: Commands {
 
     @ViewBuilder
     private func destinationButton(_ entry: NumberedDestination) -> some View {
-        let button = Button(entry.destination.title) { shell?.select(entry.destination.id) }
+        let button = Button(entry.destination.title, systemImage: entry.destination.systemImage) { shell?.select(entry.destination.id) }
             .disabled(!canLeavePage)
         if let number = entry.number {
             button.keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command)

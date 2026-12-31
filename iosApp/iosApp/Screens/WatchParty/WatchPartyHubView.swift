@@ -206,12 +206,12 @@ private struct WatchPartyEndConfirmation: View {
         VStack(spacing: 32) {
             Text(.watchPartyEndConfirmTitle).font(.title2)
             HStack(spacing: 24) {
-                Button { dismiss() } label: { Text(.commonCancel) }
+                Button { dismiss() } label: { Label(.commonCancel, systemImage: "xmark") }
                     .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                 Button(role: .destructive) {
                     dismiss()
                     Task { await session.endParty() }
-                } label: { Text(.watchPartyEndConfirm) }
+                } label: { Label(.watchPartyEndConfirm, systemImage: "stop.fill") }
                     .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
             }
         }
@@ -316,7 +316,7 @@ private struct WatchPartyEntryView: View {
             Button {
                 Task { await session.create(mode: .vote) }
             } label: {
-                Text(.watchPartyPageStartVote)
+                Label(.watchPartyPageStartVote, systemImage: "hand.thumbsup")
             }
             .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
             #if os(tvOS)
@@ -358,7 +358,7 @@ private struct WatchPartyEntryView: View {
         Button {
             Task { await session.join(invitation: invitation) }
         } label: {
-            Text(.watchPartyCodeJoinParty)
+            Label(.watchPartyCodeJoinParty, systemImage: "person.2")
         }
         .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
         .disabled(invitation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || session.locksControls || !session.supportsSynchronizedParty)
@@ -371,7 +371,7 @@ private struct WatchPartyEntryView: View {
     @ViewBuilder
     private var retryButton: some View {
         if !session.supportsSynchronizedParty {
-            Button(action: onCheckSupport) { Text(.watchPartyPageCheckAgain) }
+            Button(action: onCheckSupport) { Label(.watchPartyPageCheckAgain, systemImage: "arrow.clockwise") }
                 .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                 .disabled(isCheckingSupport)
                 #if os(tvOS)
@@ -685,7 +685,7 @@ struct WatchPartyLobbyView: View {
         switch primaryAction {
         case .chooseTitle:
             Button { openSheet(.select) } label: {
-                Text(room.selectedContentId == nil ? LocalizedStringResource.watchPartyButtonChooseTitle : .watchPartyButtonChangeTitle)
+                Label(room.selectedContentId == nil ? LocalizedStringResource.watchPartyButtonChooseTitle : .watchPartyButtonChangeTitle, systemImage: room.selectedContentId == nil ? "film" : "arrow.left.arrow.right")
             }
                 .buttonStyle(WatchPartyButtonStyle(kind: .primary))
                 .disabled(session.locksControls)
@@ -751,7 +751,7 @@ struct WatchPartyLobbyView: View {
     @ViewBuilder
     private func restartButton(_ room: WatchPartyRoom) -> some View {
         if room.selfCanManageRoom, session.hasUpgrades, room.bookmark != nil {
-            Button(.watchPartyNextRestart) { Task { await session.startPlayback(fromBeginning: true) } }
+            Button(.watchPartyNextRestart, systemImage: "arrow.counterclockwise") { Task { await session.startPlayback(fromBeginning: true) } }
                 .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                 .disabled(!session.canStartPlayback || session.locksControls || !isConnected)
                 .accessibilityIdentifier("watchParty.restart")
@@ -762,7 +762,7 @@ struct WatchPartyLobbyView: View {
     private func secondaryButton(_ room: WatchPartyRoom) -> some View {
         if room.phase == .lobby, room.selfCanManageRoom, room.selectionMode == .hostPick, room.selectedContentId != nil,
            case .start = primaryAction {
-            Button { openSheet(.select) } label: { Text(.watchPartyButtonChangeTitle) }
+            Button { openSheet(.select) } label: { Label(.watchPartyButtonChangeTitle, systemImage: "arrow.left.arrow.right") }
                 .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                 .disabled(session.locksControls)
                 .accessibilityIdentifier("watchParty.choose")
@@ -778,7 +778,7 @@ struct WatchPartyLobbyView: View {
                 .accessibilityIdentifier("watchParty.suggest")
         } else if room.phase == .playing, room.selfCanManageRoom, room.selectionMode == .hostPick {
             // A new selection starts for everyone at once.
-            Button { openSheet(.select) } label: { Text(.watchPartyButtonChooseSomethingElse) }
+            Button { openSheet(.select) } label: { Label(.watchPartyButtonChooseSomethingElse, systemImage: "arrow.left.arrow.right") }
                 .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                 .disabled(session.locksControls)
                 .accessibilityIdentifier("watchParty.choose")
@@ -893,8 +893,8 @@ struct WatchPartyLobbyView: View {
                 }
                 if session.hasUpgrades {
                     Menu {
-                        Button(.watchPartyNextHostOnly) { session.allowGuestControls(false) }
-                        Button(.watchPartyNextSharedControls) { session.allowGuestControls(true) }
+                        Button(.watchPartyNextHostOnly, systemImage: "person.fill") { session.allowGuestControls(false) }
+                        Button(.watchPartyNextSharedControls, systemImage: "person.2.fill") { session.allowGuestControls(true) }
                     } label: {
                         Label(.watchPartyNextControls, systemImage: "playpause")
                         Text(room.controlLabel)
@@ -1133,7 +1133,7 @@ private struct WatchPartySuggestionRow: View {
                     .foregroundStyle(Color.prairieSecondaryText)
                     .padding(.horizontal, 8)
             } else if canQueue {
-                Button(queuesSelection ? LocalizedStringResource.watchPartySuggestionQueue : .watchPartySuggestionPlay) { onQueue(suggestion) }
+                Button(queuesSelection ? LocalizedStringResource.watchPartySuggestionQueue : .watchPartySuggestionPlay, systemImage: queuesSelection ? "text.badge.plus" : "play.fill") { onQueue(suggestion) }
                     .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                     .fixedSize()
                     .accessibilityLabel(suggestion.queueAccessibilityLabel(queuesSelection: queuesSelection))
@@ -1202,7 +1202,7 @@ private struct WatchPartySuggestionCard: View {
                                 : Text(suggestion.title))
             .contextMenu {
                 if session.canRemoveSuggestion(suggestion) {
-                    Button(role: .destructive) { Task { await session.deleteSuggestion(id: suggestion.id) } } label: { Text(.watchPartyBallotRemove) }
+                    Button(role: .destructive) { Task { await session.deleteSuggestion(id: suggestion.id) } } label: { Label(.watchPartyBallotRemove, systemImage: "trash") }
                 }
             }
             Text(suggestion.title).font(.system(size: 20, weight: .semibold)).lineLimit(1)
@@ -1402,10 +1402,10 @@ private struct WatchPartyCandidateCard: View {
                                 : personalVote == true ? .watchPartyBallotRemoveVote(suggestion.title) : .watchPartyBallotVote(suggestion.title))
             .contextMenu {
                 if room.selfCanManageRoom, session.capabilities?.voteHostOverride == true || room.selectionMode == .hostPick {
-                    Button { Task { await session.promoteSuggestion(id: suggestion.id) } } label: { Text(.watchPartyBallotStartThis) }
+                    Button { Task { await session.promoteSuggestion(id: suggestion.id) } } label: { Label(.watchPartyBallotStartThis, systemImage: "play.fill") }
                 }
                 if session.canRemoveSuggestion(suggestion) {
-                    Button(role: .destructive) { Task { await session.deleteSuggestion(id: suggestion.id) } } label: { Text(.watchPartyBallotRemove) }
+                    Button(role: .destructive) { Task { await session.deleteSuggestion(id: suggestion.id) } } label: { Label(.watchPartyBallotRemove, systemImage: "trash") }
                 }
             }
             VStack(alignment: .leading, spacing: 4) {

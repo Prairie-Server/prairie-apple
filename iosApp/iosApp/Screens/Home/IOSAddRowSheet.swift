@@ -53,7 +53,7 @@ struct IOSAddRowSheet: View {
             .prairieNavigationTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(.commonCancel) { dismiss() }
+                    Button(.commonCancel, systemImage: "xmark") { dismiss() }
                 }
             }
         }
@@ -388,7 +388,7 @@ private struct IOSConfigureRecipeRowView: View {
         .prairieNavigationTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(.profilesAdd) {
+                Button(.profilesAdd, systemImage: "plus") {
                     guard editor.canEditLayout else { return }
                     confirmHaptic += 1
                     editor.addRecipeRow(
@@ -895,7 +895,7 @@ private struct AddRowCollections {
                 } description: {
                     Text(verbatim: loadError)
                 } actions: {
-                    Button(.commonRetry) {
+                    Button(.commonRetry, systemImage: "arrow.clockwise") {
                         Task { await editor.loadPickerCatalogIfNeeded(force: true) }
                     }
                     .buttonStyle(.borderedProminent)
@@ -923,7 +923,7 @@ private struct AddRowCollections {
                             .font(.footnote)
                             .foregroundStyle(Color.prairieSecondaryText)
                         Spacer()
-                        Button(.commonRetry) {
+                        Button(.commonRetry, systemImage: "arrow.clockwise") {
                             Task { await editor.loadPickerCatalogIfNeeded(force: true) }
                         }
                         .font(.footnote.weight(.semibold))
@@ -1102,7 +1102,7 @@ private struct IOSConfigureCollectionRowView: View {
         .prairieNavigationTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(.profilesAdd) {
+                Button(.profilesAdd, systemImage: "plus") {
                     guard editor.canEditLayout else { return }
                     confirmHaptic += 1
                     editor.addCollectionRow(
@@ -1210,7 +1210,7 @@ private struct IOSCollectionPostersBuilderView: View {
         .prairieNavigationTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(.profilesAdd) {
+                Button(.profilesAdd, systemImage: "plus") {
                     guard editor.canEditLayout else { return }
                     confirmHaptic += 1
                     editor.addCollectionPostersRow(

@@ -376,7 +376,7 @@ struct IOSSettingsOverview: View {
         Section {
             // Signs out of the current account; the router confirms first,
             // naming the account, its server, and its downloads.
-            Button(.settingsSignOut, role: .destructive) {
+            Button(.settingsSignOut, systemImage: "rectangle.portrait.and.arrow.forward", role: .destructive) {
                 router.signOutAndReset()
             }
             .frame(maxWidth: .infinity)

@@ -79,13 +79,13 @@ struct MacNextUpCard: View {
                         Button {
                             if !viewModel.keepWatchingCurrentEpisode() { onClose() }
                         } label: {
-                            Text(.upNextKeepWatching)
+                            Label(.upNextKeepWatching, systemImage: "play.fill")
                         }
                         .buttonStyle(.bordered)
                         .disabled(viewModel.isNextUpTransitioning)
                     } else {
                         Button(action: onClose) {
-                            Text(.upNextClose)
+                            Label(.upNextClose, systemImage: "xmark")
                         }
                         .buttonStyle(.bordered)
                     }

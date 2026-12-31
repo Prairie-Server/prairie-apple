@@ -105,7 +105,7 @@ struct IOSHomeCustomizeView: View {
                     .font(.subheadline)
                     .foregroundStyle(Color.prairieSecondaryText)
                     .multilineTextAlignment(.center)
-                Button(.commonRetry) {
+                Button(.commonRetry, systemImage: "arrow.clockwise") {
                     Task { await editor.load() }
                 }
                 .buttonStyle(.borderedProminent)
@@ -163,7 +163,7 @@ struct IOSHomeCustomizeView: View {
                         .foregroundStyle(Color.prairieOnSurface)
                     Spacer(minLength: 8)
                     if editor.phase != .loaded {
-                        Button(.commonRetry) {
+                        Button(.commonRetry, systemImage: "arrow.clockwise") {
                             Task { await editor.load() }
                         }
                         .font(.footnote.weight(.semibold))
@@ -414,6 +414,10 @@ struct IOSHomeCustomizeView: View {
                         ProgressView()
                             .controlSize(.mini)
                             .tint(.black)
+                    } else {
+                        Image(systemName: "checkmark")
+                            .font(.subheadline.weight(.bold))
+                            .accessibilityHidden(true)
                     }
                     Text(.commonDone)
                         .font(.subheadline.weight(.bold))
@@ -625,7 +629,7 @@ struct IOSHomeOptionsSheet: View {
                                     .font(.footnote)
                                     .foregroundStyle(Color.prairieSecondaryText)
                                 if !preferences.isAuthorized || preferences.hasReconcilingKeys {
-                                    Button(.commonRetry) {
+                                    Button(.commonRetry, systemImage: "arrow.clockwise") {
                                         Task { await preferences.load() }
                                     }
                                     .font(.subheadline.weight(.semibold))
@@ -682,7 +686,7 @@ struct IOSHomeOptionsSheet: View {
                             ProgressView()
                                 .controlSize(.small)
                         } else {
-                            Text(.commonDone)
+                            Label(.commonDone, systemImage: "checkmark")
                         }
                     }
                     .disabled(editor.isResetting || isFinishingDone)
@@ -771,7 +775,7 @@ struct IOSHomeSectionsSettingsView: View {
                         .foregroundStyle(Color.prairieSecondaryText)
                         .lineLimit(2)
                     Spacer(minLength: 8)
-                    Button(.commonRetry) {
+                    Button(.commonRetry, systemImage: "arrow.clockwise") {
                         Task { await loadLibrariesAndCurrentArtwork() }
                     }
                     .font(.footnote.weight(.semibold))

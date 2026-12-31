@@ -388,6 +388,19 @@ struct LiveTVChannelListView: View {
         }
     }
 
+    /// The words for a recording's status. The server sends a code; an unknown
+    /// one shows with spaces and a capital instead of raw.
+    private func recordingStatusLabel(_ status: String) -> String {
+        switch status.lowercased() {
+        case "scheduled": "Scheduled"
+        case "recording", "in_progress": "Recording"
+        case "completed": "Completed"
+        case "failed": "Failed"
+        case "cancelled", "canceled": "Cancelled"
+        default: status.prefix(1).uppercased() + status.dropFirst().replacingOccurrences(of: "_", with: " ")
+        }
+    }
+
     @ViewBuilder
     private func recordingRow(_ recording: LiveTVRecording) -> some View {
         HStack(alignment: .center, spacing: 10) {
@@ -397,7 +410,7 @@ struct LiveTVChannelListView: View {
                     .foregroundStyle(Color.prairieOnSurface)
                 let channelLabel = viewModel.channel(for: recording.channelId)?.displayName
                     ?? recording.channelId
-                Text("\(recording.status.capitalized) · \(channelLabel) · \(recordingTimeRange(recording))")
+                Text("\(recordingStatusLabel(recording.status)) · \(channelLabel) · \(recordingTimeRange(recording))")
                     .font(.prairieCaption)
                     .foregroundStyle(Color.prairieSecondaryText)
             }

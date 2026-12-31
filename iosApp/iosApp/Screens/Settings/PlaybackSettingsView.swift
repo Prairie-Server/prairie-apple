@@ -86,7 +86,7 @@ struct PlaybackSettingsView: View {
             if let limit = viewModel.learnedConnectionLimitText {
                 Text(verbatim: limit)
                     .foregroundStyle(Color.prairieOnSurface)
-                Button(.settingsLearnedLimitReset) {
+                Button(.settingsLearnedLimitReset, systemImage: "arrow.counterclockwise") {
                     Task { await viewModel.resetLearnedConnectionLimit() }
                 }
             }
@@ -133,9 +133,10 @@ struct PlaybackSettingsView: View {
                 Button {
                     Task { await viewModel.testConnectionSpeed() }
                 } label: {
-                    Text(viewModel.isTestingConnectionSpeed
-                         ? SettingsViewModel.testingSpeedLabel
-                         : SettingsViewModel.testSpeedAction)
+                    Label(viewModel.isTestingConnectionSpeed
+                          ? SettingsViewModel.testingSpeedLabel
+                          : SettingsViewModel.testSpeedAction,
+                          systemImage: "speedometer")
                 }
                 .disabled(viewModel.isTestingConnectionSpeed)
             }
@@ -314,7 +315,7 @@ struct PlaybackSettingsView: View {
 
     private var rejectedChangeSection: some View {
         Section {
-            Button(.settingsPlaybackRejectedOk) {
+            Button(.settingsPlaybackRejectedOk, systemImage: "checkmark") {
                 Task { await viewModel.acknowledgeRejectedPlaybackChange() }
             }
         } header: {

@@ -97,7 +97,7 @@ struct ForgotPasswordView: View {
             }
 
             Button(action: send) {
-                Text(model.isSending ? LocalizedStringResource.signInForgotSending : .signInForgotSend)
+                Label(model.isSending ? LocalizedStringResource.signInForgotSending : .signInForgotSend, systemImage: "paperplane")
             }
             .buttonStyle(.marquee(.primary, isLoading: model.isSending))
             .keyboardShortcut(.defaultAction)
@@ -144,7 +144,7 @@ struct ForgotPasswordView: View {
     }
 
     private var backToSignIn: some View {
-        Button(.accountBackToSignIn) { dismiss() }
+        Button(.accountBackToSignIn, systemImage: "chevron.backward") { dismiss() }
             .buttonStyle(.marquee(.primary))
             .accessibilityIdentifier("forgotPassword.done")
     }

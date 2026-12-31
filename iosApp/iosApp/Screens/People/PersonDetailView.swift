@@ -660,7 +660,7 @@ private struct PersonBiography: View {
                 .onTapGesture { if isClipped { toggle() } }
 
             if isClipped {
-                Button(action: toggle) { Text(isExpanded ? .personBioLess : .personBioMore) }
+                Button(action: toggle) { Label(isExpanded ? .personBioLess : .personBioMore, systemImage: isExpanded ? "chevron.up" : "chevron.down") }
                     .buttonStyle(.plain)
                     .font(.prairieBody.weight(.semibold))
                     .foregroundColor(.prairieOnSurface)

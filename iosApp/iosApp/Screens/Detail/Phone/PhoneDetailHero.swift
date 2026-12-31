@@ -1819,7 +1819,11 @@ private struct PhoneDetailOverview: View {
                 isExpanded = true
             }
         } label: {
-            Text(.detailOverviewMore)
+            HStack(spacing: 3) {
+                Text(.detailOverviewMore)
+                Image(systemName: "chevron.down")
+                    .accessibilityHidden(true)
+            }
                 .prairieScaledFont(size: 10, weight: .heavy, relativeTo: .caption2)
                 .tracking(0.6)
                 .foregroundStyle(Color.prairieOnSurface)
@@ -1877,7 +1881,8 @@ private enum OverviewMetrics {
         let sizes = Sizes(
             collapsedHeight: pixels(collapsed),
             fullHeight: pixels(full),
-            pillWidth: pixels(pill.size().width) + 16
+            // Padding, then the chevron and its gap.
+            pillWidth: pixels(pill.size().width + pillSize * 1.2 + 3) + 16
         )
         if cache.count > 64 { cache.removeAll() }
         cache[key] = sizes

@@ -524,7 +524,7 @@ struct TVSettingsConfirmationOverlay: View {
 
                 HStack(spacing: 16) {
                     Button(action: cancel) {
-                        Text(.commonCancel)
+                        Label(.commonCancel, systemImage: "xmark")
                             .font(.system(size: 24, weight: .semibold))
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
@@ -533,7 +533,7 @@ struct TVSettingsConfirmationOverlay: View {
                         .focused($focusedAction, equals: .cancel)
 
                     Button(action: confirm) {
-                        Text(confirmTitle)
+                        Label(confirmTitle, systemImage: "checkmark")
                             .font(.system(size: 24, weight: .semibold))
                             .frame(maxWidth: .infinity, alignment: .center)
                             .lineLimit(1)
@@ -546,7 +546,7 @@ struct TVSettingsConfirmationOverlay: View {
                     if let additionalDestructiveTitle,
                        let additionalDestructiveAction {
                         Button(action: additionalDestructiveAction) {
-                            Text(additionalDestructiveTitle)
+                            Label(additionalDestructiveTitle, systemImage: "trash")
                                 .font(.system(size: 24, weight: .semibold))
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .lineLimit(1)
@@ -631,7 +631,7 @@ struct TVPrivacyPolicyOverlay: View {
                         .accessibilityValue(PrairieLegalLinks.privacyPolicy.absoluteString)
 
                     Button(action: dismiss) {
-                        Text(.commonDone)
+                        Label(.commonDone, systemImage: "checkmark")
                             .font(.system(size: 24, weight: .semibold))
                             .frame(maxWidth: .infinity, alignment: .center)
                     }

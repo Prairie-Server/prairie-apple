@@ -19,9 +19,14 @@ struct MacBufferingQualityPill: View {
     var body: some View {
         PlayerBufferingPillCard(pill: pill, title: title) {
             HStack(spacing: 10) {
-                MacPlayerPillButton(title: pill.kind.primaryAction, pill: nil, action: onPrimary)
+                MacPlayerPillButton(
+                    title: pill.kind.primaryAction,
+                    systemImage: pill.kind == .prompt ? "arrow.down" : "arrow.uturn.backward",
+                    pill: nil,
+                    action: onPrimary
+                )
                 if let secondary = pill.kind.secondaryAction {
-                    MacPlayerPillButton(title: secondary, pill: nil, action: onSecondary)
+                    MacPlayerPillButton(title: secondary, systemImage: "checkmark", pill: nil, action: onSecondary)
                 }
             }
         }

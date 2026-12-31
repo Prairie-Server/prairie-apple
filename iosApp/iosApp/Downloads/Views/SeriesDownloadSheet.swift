@@ -121,7 +121,7 @@ struct SeriesDownloadSheet: View {
                         })
                         settingsCard
                         if existing != nil {
-                            Button(role: .destructive) { confirmingStop = true } label: { Text(.downloadsSeriesSheetStopMonitoring) }
+                            Button(role: .destructive) { confirmingStop = true } label: { Label(.downloadsSeriesSheetStopMonitoring, systemImage: "stop.fill") }
                                 .font(.system(size: 15.5, weight: .semibold))
                                 .frame(maxWidth: .infinity)
                                 .padding(.top, 2)
@@ -386,7 +386,7 @@ struct SeriesDownloadSheet: View {
                     if isWorking {
                         ProgressView().tint(.black)
                     } else {
-                        Text(primaryTitle).fontWeight(.bold)
+                        Label(primaryTitle, systemImage: kind == .oneTime ? "arrow.down.circle" : "checkmark").fontWeight(.bold)
                     }
                 }
                 .font(.system(size: 17))

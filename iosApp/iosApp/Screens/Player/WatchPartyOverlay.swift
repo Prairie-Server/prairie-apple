@@ -115,14 +115,14 @@ struct WatchPartyCountdownView: View {
                 #else
                 .buttonStyle(.borderedProminent)
                 #endif
-                Button(.watchPartyNextCancel) { session.advance(transition, playNow: false) }
+                Button(.watchPartyNextCancel, systemImage: "xmark") { session.advance(transition, playNow: false) }
                     .accessibilityIdentifier("watchParty.next.cancel")
                     #if os(tvOS)
                     .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                     #else
                     .buttonStyle(.bordered)
                     #endif
-                Button(.watchPartyButtonChangeTitle) {
+                Button(.watchPartyButtonChangeTitle, systemImage: "arrow.left.arrow.right") {
                     session.advance(transition, playNow: false, changeTitle: true)
                 }
                 .accessibilityIdentifier("watchParty.next.changeTitle")
@@ -132,10 +132,10 @@ struct WatchPartyCountdownView: View {
                 .buttonStyle(.bordered)
                 #endif
             } else {
-                Button(.watchPartyOptionsReturnToLobby) { Task { await session.stopPlayback() } }
+                Button(.watchPartyOptionsReturnToLobby, systemImage: "arrow.uturn.backward") { Task { await session.stopPlayback() } }
             }
         } else {
-            Button(.watchPartyOptionsLeave) { session.leaveRoom() }
+            Button(.watchPartyOptionsLeave, systemImage: "rectangle.portrait.and.arrow.forward") { session.leaveRoom() }
         }
     }
 }

@@ -48,7 +48,7 @@ struct TVServerNeedsSetupView: View {
                 // Not disabled while checking: a disabled button loses focus,
                 // so it would land on Change server. `retry` ignores repeats.
 
-                Button(.commonChangeServer, action: changeServer)
+                Button(.commonChangeServer, systemImage: "server.rack", action: changeServer)
                     .buttonStyle(.marquee(.plain, fullWidth: false))
                     .focused($focusedAction, equals: .changeServer)
             }

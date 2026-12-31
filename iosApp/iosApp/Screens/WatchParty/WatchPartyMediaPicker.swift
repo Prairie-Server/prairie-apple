@@ -669,7 +669,7 @@ struct WatchPartyMediaPicker: View {
                                subtitle: AppLanguage.string(.watchPartyPickerEmptyBody))
                 if let message = errorMessage ?? session.errorMessage {
                     WatchPartyBanner(message: message, tone: .warning)
-                    Button { Task { await loadShelves(reset: true) } } label: { Text(.shellErrorViewTryAgain) }
+                    Button { Task { await loadShelves(reset: true) } } label: { Label(.shellErrorViewTryAgain, systemImage: "arrow.clockwise") }
                         .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                 }
             }
@@ -1128,7 +1128,7 @@ private struct WatchPartyEpisodePicker: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(.watchPartyEpisodesEmpty).font(.system(size: 28, weight: .semibold)).foregroundStyle(Color.prairieOnSurface)
                             if let errorMessage { WatchPartyBanner(message: errorMessage, tone: .warning) }
-                            Button { Task { await loadSeasons() } } label: { Text(.watchPartyEpisodesReload) }
+                            Button { Task { await loadSeasons() } } label: { Label(.watchPartyEpisodesReload, systemImage: "arrow.clockwise") }
                                 .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                         }
                     } else {
@@ -1205,7 +1205,7 @@ private struct WatchPartyEpisodePicker: View {
                         VStack(spacing: 16) {
                             EmptyStateView(icon: "tv", title: AppLanguage.string(.watchPartyEpisodesNoneTitle),
                                            subtitle: errorMessage ?? AppLanguage.string(.watchPartyEpisodesNoneBody))
-                            Button { Task { await loadSeasons() } } label: { Text(.shellErrorViewTryAgain) }
+                            Button { Task { await loadSeasons() } } label: { Label(.shellErrorViewTryAgain, systemImage: "arrow.clockwise") }
                                 .buttonStyle(WatchPartyButtonStyle(kind: .secondary))
                         }
                         .frame(maxWidth: .infinity)
